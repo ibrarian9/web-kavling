@@ -36,7 +36,7 @@ class DocumentPdfController extends Controller
             "Pengguna {$userName} mencetak / mengunduh Surat Pemesanan Properti (SPP) Dokumen {$doc->document_number} (Unit {$doc->unit->code})."
         );
 
-        return $pdf->stream('Invoice-Pembayaran-' . $cleanUnitCode . '.pdf');
+        return $pdf->stream('Surat-Tanda-Jadi-Pembayaran-' . $cleanUnitCode . '.pdf');
     }
 
     public function streamSpjbPdf($id)

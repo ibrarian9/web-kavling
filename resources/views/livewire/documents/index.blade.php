@@ -68,10 +68,10 @@
     </div>
 
     <!-- Unified Table of Documents with CSS Table-to-Card Transformation -->
-    <x-table :headers="['No. Invoice Pemesanan', 'Nama Pembeli', 'Unit & Proyek', ['label' => 'Harga Jual Final', 'class' => 'p-3.5 text-right'], 'Diterbitkan Oleh', 'Tgl Terbit', ['label' => 'Dokumen Resi', 'class' => 'p-3.5 text-center'], ['label' => 'Aksi', 'class' => 'p-3.5 text-right']]" loadingTarget="project_id, search, datePeriod, startDate, endDate, gotoPage, nextPage, previousPage">
+    <x-table :headers="['No. Dokumen / Tanda Jadi', 'Nama Pembeli', 'Unit & Proyek', ['label' => 'Harga Jual Final', 'class' => 'p-3.5 text-right'], 'Diterbitkan Oleh', 'Tgl Terbit', ['label' => 'Dokumen Resi', 'class' => 'p-3.5 text-center'], ['label' => 'Aksi', 'class' => 'p-3.5 text-right']]" loadingTarget="project_id, search, datePeriod, startDate, endDate, gotoPage, nextPage, previousPage">
         @forelse($documents as $doc)
             <tr class="hover:bg-slate-50/60 transition duration-150">
-                <td data-label="No. Invoice" class="p-3.5 font-mono font-bold text-slate-900 text-xs whitespace-nowrap">
+                <td data-label="No. Dokumen" class="p-3.5 font-mono font-bold text-slate-900 text-xs whitespace-nowrap">
                     {{ $doc->document_number }}
                 </td>
                 <td data-label="Nama Pembeli" class="p-3.5">

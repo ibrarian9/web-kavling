@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Verifikasi Keabsahan Invoice Pembayaran & Pemesanan Properti - PT. Atlantik Perkasa Abadi</title>
+    <title>Verifikasi Keabsahan Surat Tanda Jadi Pembayaran & Pemesanan Properti - PT. Atlantik Perkasa Abadi</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="bg-slate-900 font-sans text-slate-100 min-h-screen flex items-center justify-center p-4 antialiased">
@@ -19,7 +19,7 @@
                 A
             </div>
             <h1 class="text-xl font-bold text-white tracking-tight">PT. ATLANTIK PERKASA ABADI</h1>
-            <p class="text-xs text-slate-400">Sistem Verifikasi Dokumen & Invoice Pembayaran Resmi</p>
+            <p class="text-xs text-slate-400">Sistem Verifikasi Dokumen & Surat Tanda Jadi Pembayaran Resmi</p>
         </div>
 
         <!-- Verification Status Badge -->
@@ -27,16 +27,16 @@
             <div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-emerald-500 text-slate-950 font-bold mb-1 shadow-md">
                 ✓
             </div>
-            <h2 class="text-sm font-extrabold text-emerald-300 uppercase tracking-wider">INVOICE PEMBAYARAN TERVERIFIKASI RESMI & ASLI</h2>
+            <h2 class="text-sm font-extrabold text-emerald-300 uppercase tracking-wider">SURAT TANDA JADI PEMBAYARAN TERVERIFIKASI RESMI & ASLI</h2>
             <p class="text-[11px] text-emerald-400/90 leading-relaxed">
-                Invoice Pembayaran & Pemesanan Properti ini terdaftar secara sah dan valid dalam database sistem PT. Atlantik Perkasa Abadi dengan persetujuan penuh.
+                Surat Tanda Jadi Pembayaran & Pemesanan Properti ini terdaftar secara sah dan valid dalam database sistem PT. Atlantik Perkasa Abadi dengan persetujuan penuh.
             </p>
         </div>
 
         <!-- Document Details -->
         <div class="bg-slate-900/90 border border-slate-700/60 rounded-2xl p-5 space-y-3.5 text-xs">
             <div class="flex justify-between border-b border-slate-800 pb-2">
-                <span class="text-slate-400">Nomor Invoice:</span>
+                <span class="text-slate-400">Nomor Surat Tanda Jadi:</span>
                 <span class="font-mono font-bold text-emerald-400">{{ $doc->document_number }}</span>
             </div>
 

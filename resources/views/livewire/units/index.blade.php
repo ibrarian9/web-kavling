@@ -451,11 +451,10 @@
     </div>
     @endif
 
-    @if($viewMode === 'table')
-        <div class="mt-4">
-            {{ $units->links() }}
-        </div>
-    @endif </div>
+    <div class="mt-4">
+        {{ $units->links() }}
+    </div>
+</div>
 
     <!-- Modal Form Unit -->
     @if($showModal)

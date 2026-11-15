@@ -73,6 +73,7 @@ class Index extends Component
     {
         if (in_array($mode, ['table', 'siteplan'])) {
             $this->viewMode = $mode;
+            $this->resetPage();
         }
     }
 
@@ -434,7 +435,7 @@ class Index extends Component
         }
 
         if ($this->viewMode === 'siteplan') {
-            $units = $query->orderBy('code', 'asc')->get();
+            $units = $query->orderBy('code', 'asc')->paginate(24);
         } else {
             $units = $query->latest()->paginate(12);
         }

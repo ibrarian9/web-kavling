@@ -111,7 +111,7 @@
 
     <!-- Header -->
     <div class="header">
-        <div class="doc-title">INVOICE PEMBAYARAN & PEMESANAN PROPERTI</div>
+        <div class="doc-title">SURAT TANDA JADI PEMBAYARAN & PEMESANAN PROPERTI</div>
         <div class="doc-num">Nomor: {{ $doc->document_number }}</div>
     </div>
 
@@ -178,16 +178,16 @@
         <div class="footer-note">
             <strong style="color: #047857;">Persetujuan & Otorisasi Sistem:</strong>
             <p style="margin-top: 4px; font-size: 9pt;">
-                Invoice Pembayaran & Pemesanan Properti ini diterbitkan secara otomatis oleh sistem PT. Atlantik Perkasa Abadi dan telah melalui alur persetujuan paralel dari Field Supervisor dan Founder Executive.
+                Surat Tanda Jadi Pembayaran & Pemesanan Properti ini diterbitkan secara otomatis oleh sistem PT. Atlantik Perkasa Abadi dan telah melalui alur persetujuan paralel dari Field Supervisor dan Founder Executive.
             </p>
             <p style="font-size: 8pt; color: #64748b; margin-top: 6px;">
-                * Keabsahan invoice ini terjamin secara digital tanpa memerlukan tanda tangan basah/gambar. Scan QR Code di samping untuk verifikasi langsung di website resmi perusahaan.
+                * Keabsahan surat tanda jadi ini terjamin secara digital tanpa memerlukan tanda tangan basah/gambar. Scan QR Code di samping untuk verifikasi langsung di website resmi perusahaan.
             </p>
         </div>
 
         <div class="qr-section">
-            <img src="{{ $qrCodeUrl }}" class="qr-img" alt="QR Code Keabsahan Invoice">
-            <div class="qr-label">Scan QR Cek Keabsahan Invoice</div>
+            <img src="{{ $qrCodeUrl }}" class="qr-img" alt="QR Code Keabsahan Surat Tanda Jadi">
+            <div class="qr-label">Scan QR Cek Keabsahan Surat Tanda Jadi</div>
             <div style="font-size: 7.5pt; color: #059669; font-weight: bold; margin-top: 2px;">Dokumen Terverifikasi Asli</div>
         </div>
         <div class="clear"></div>
