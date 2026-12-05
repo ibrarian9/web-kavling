@@ -155,7 +155,7 @@
                                     <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-extrabold uppercase">Otomatis</span>
                                 </div>
                                 <p class="text-xs font-mono font-extrabold text-indigo-800 mt-1 break-all" x-text="$wire.letter_number || 'Otomatis saat disimpan'"></p>
-                                <span class="text-[10px] text-slate-500 mt-0.5">Mengikuti bulan &amp; tahun surat</span>
+                                <span class="text-[10px] text-slate-500 mt-0.5">Melanjutkan seluruh surat tahun ini, reset 001 tiap awal tahun</span>
                             </div>
                         </div>
 
@@ -508,9 +508,6 @@
                                         <div class="text-[11px] font-bold tracking-wider uppercase mt-0.5" style="color: #6b3f8a;">
                                             {{ \App\Models\OfferLetter::DEFAULT_COMPANY_TAGLINE }}
                                         </div>
-                                        <div class="text-[9.5px] font-bold mt-0.5" style="color: #6b3f8a;">
-                                            {{ \App\Models\OfferLetter::DEFAULT_COMPANY_CONTACT }}
-                                        </div>
                                     </div>
                                 </div>
                                 <div style="border-top: 2.5px solid #6b3f8a;" class="mb-0.5"></div>
@@ -667,8 +664,7 @@
                             <!-- Bottom Dark Corporate Strip -->
                             <div class="flex items-stretch text-[8.5px] text-slate-200" style="background-color: #2f3136;">
                                 <div class="flex-1 px-4 py-2.5 flex items-center justify-between gap-2">
-                                    <span class="truncate">{{ \App\Models\OfferLetter::DEFAULT_COMPANY_ADDRESS }}</span>
-                                    <span class="whitespace-nowrap">Telp / WA: {{ \App\Models\OfferLetter::DEFAULT_COMPANY_PHONE }}</span>
+                                    <span class="font-bold tracking-wide truncate">{{ \App\Models\OfferLetter::DEFAULT_COMPANY_NAME }} &bull; {{ \App\Models\OfferLetter::DEFAULT_COMPANY_TAGLINE }}</span>
                                     <span class="font-mono text-slate-300 whitespace-nowrap" x-text="$wire.letter_number || 'Otomatis'"></span>
                                 </div>
                                 <div class="w-10 shrink-0" style="background-color: #6b3f8a;"></div>

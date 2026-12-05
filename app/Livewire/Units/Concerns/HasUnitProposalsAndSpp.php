@@ -199,7 +199,7 @@ trait HasUnitProposalsAndSpp
         }
 
         // CREATE NEW SPP
-        $docNumber = 'SPP/' . strtoupper($unit->project->name) . '/' . date('Y/m') . '/' . str_pad(rand(1, 999), 3, '0', STR_PAD_LEFT);
+        $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
         $proposal = $unit->proposals()->where('status', 'disetujui')->latest()->first();
 
         $unit->update([
@@ -297,7 +297,7 @@ trait HasUnitProposalsAndSpp
 
                 $existingDoc = OfficialDocument::where('price_proposal_id', $proposal->id)->first();
                 if (!$existingDoc) {
-                    $docNumber = 'SPP/' . strtoupper($proposal->unit->project->name ?? 'PROYEK') . '/' . date('Y/m') . '/' . str_pad(rand(1, 999), 3, '0', STR_PAD_LEFT);
+                    $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
                     OfficialDocument::create([
                         'unit_id' => $proposal->unit_id,
                         'price_proposal_id' => $proposal->id,
@@ -483,7 +483,7 @@ trait HasUnitProposalsAndSpp
                 'final_selling_price' => $proposed,
             ]);
 
-            $docNumber = 'SPP/' . strtoupper($unit->project->name ?? 'PROYEK') . '/' . date('Y/m') . '/' . str_pad(rand(1, 999), 3, '0', STR_PAD_LEFT);
+            $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
             OfficialDocument::create([
                 'unit_id' => $unit->id,
                 'price_proposal_id' => $proposal->id,

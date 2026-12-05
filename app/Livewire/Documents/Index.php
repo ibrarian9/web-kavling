@@ -159,7 +159,7 @@ class Index extends Component
 
         $unit = \App\Models\Unit::with('project', 'proposals')->findOrFail($this->selected_unit_id);
 
-        $docNumber = 'SPP/' . strtoupper($unit->project->name) . '/' . date('Y/m') . '/' . str_pad(rand(1, 999), 3, '0', STR_PAD_LEFT);
+        $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
         $proposal = $unit->proposals()->where('status', 'disetujui')->latest()->first();
 
         if (!$proposal) {

@@ -38,8 +38,33 @@ class ManualInvoice extends Model
                 $invoice->uuid = (string) Str::uuid();
             }
             if (empty($invoice->invoice_number)) {
-                $count = static::whereYear('created_at', date('Y'))->count() + 1;
-                $invoice->invoice_number = 'INV-MANUAL-' . date('Ym') . '-' . str_pad($count, 4, '0', STR_PAD_LEFT);
+                $date = $invoice->invoice_date ?? $invoice->created_at ?? now();
+                $carbon = \Illuminate\Support\Carbon::parse($date);
+                $year = (int) $carbon->format('Y');
+                $ym = $carbon->format('Ym');
+
+                $existing = static::query()
+                    ->where(function ($q) use ($year) {
+                        $q->whereYear('invoice_date', $year)
+                            ->orWhereYear('created_at', $year)
+                            ->orWhere('invoice_number', 'like', 'INV-MANUAL-' . $year . '%');
+                    })
+                    ->pluck('invoice_number');
+
+                $maxSeq = 0;
+                foreach ($existing as $num) {
+                    if (preg_match('/-(\d+)$/', (string) $num, $matches)) {
+                        $maxSeq = max($maxSeq, (int) $matches[1]);
+                    }
+                }
+
+                $seq = max($existing->count(), $maxSeq) + 1;
+                $candidate = 'INV-MANUAL-' . $ym . '-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+                while (static::where('invoice_number', $candidate)->exists()) {
+                    $seq++;
+                    $candidate = 'INV-MANUAL-' . $ym . '-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+                }
+                $invoice->invoice_number = $candidate;
             }
         });
     }

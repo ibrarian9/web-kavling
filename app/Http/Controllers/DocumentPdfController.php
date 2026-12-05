@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\OfficialDocument;
 use App\Services\ActivityLogger;
+use App\Services\LetterNumberService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
@@ -47,8 +48,7 @@ class DocumentPdfController extends Controller
         $project = $unit->project;
         $proposal = $doc->proposal;
 
-        $projectCode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $project->name), 0, 4));
-        $spjbNumber = 'SPJB/APA/' . $projectCode . '/' . strtoupper($unit->code) . '/' . date('Y/m', strtotime($doc->created_at)) . '/' . str_pad($doc->id, 4, '0', STR_PAD_LEFT);
+        $spjbNumber = LetterNumberService::deriveSpjbNumber($doc);
 
         $agreedPrice = $proposal ? $proposal->proposed_price : ($unit->final_selling_price ?: 0);
         $paymentScheme = $unit->installment ? 'Cicilan ' . $unit->installment->installment_count . ' Bulan' : 'Tunai / Cash';
@@ -100,8 +100,7 @@ class DocumentPdfController extends Controller
         $project = $unit->project;
         $proposal = $doc->proposal;
 
-        $projectCode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $project->name), 0, 4));
-        $spjbNumber = 'SPJB/APA/' . $projectCode . '/' . strtoupper($unit->code) . '/' . date('Y/m', strtotime($doc->created_at)) . '/' . str_pad($doc->id, 4, '0', STR_PAD_LEFT);
+        $spjbNumber = LetterNumberService::deriveSpjbNumber($doc);
 
         $agreedPrice = $proposal ? $proposal->proposed_price : ($unit->final_selling_price ?: 0);
 

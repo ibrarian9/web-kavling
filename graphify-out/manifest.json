@@ -25,8 +25,8 @@
     "semantic_hash": "25a307335c0719bc9a91b3f7babd186d"
   },
   "app/Http/Controllers/DocumentPdfController.php": {
-    "mtime": 1794764925.77447,
-    "ast_hash": "feb68a3108892f3f86334781c0788e3c",
+    "mtime": 1796497464.579964,
+    "ast_hash": "8d2ca5739e4c832f4d97a9e594da28c0",
     "semantic_hash": ""
   },
   "app/Http/Controllers/DocumentVerificationController.php": {
@@ -95,8 +95,8 @@
     "semantic_hash": ""
   },
   "app/Http/Controllers/WorkerSpkController.php": {
-    "mtime": 1788235311.2844791,
-    "ast_hash": "ad78c141ef6ec7de3ee828bbc216b4f2",
+    "mtime": 1796497464.4739628,
+    "ast_hash": "09db65cb372a13e78b7981cf011799c5",
     "semantic_hash": ""
   },
   "app/Http/Middleware/EnsureUserIsActive.php": {
@@ -125,8 +125,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/Documents/Index.php": {
-    "mtime": 1787662666.3202703,
-    "ast_hash": "b60f63b28918ba51c0e5728e6068f46b",
+    "mtime": 1796497479.631115,
+    "ast_hash": "6ff862f7f7d2449157d2b546527c22b8",
     "semantic_hash": ""
   },
   "app/Livewire/EmployeeSalaries/Index.php": {
@@ -165,13 +165,13 @@
     "semantic_hash": ""
   },
   "app/Livewire/Projects/Show.php": {
-    "mtime": 1794477145.992711,
-    "ast_hash": "1c11ff8bd37cadd01f444c18717d87a3",
+    "mtime": 1796497480.0961196,
+    "ast_hash": "6600a49142139577ad60d882a0f5e3ff",
     "semantic_hash": ""
   },
   "app/Livewire/Proposals/Index.php": {
-    "mtime": 1794382509.4050598,
-    "ast_hash": "0649a03ebe7233f48c90ac8f2b7fac4d",
+    "mtime": 1796497479.9511182,
+    "ast_hash": "e352ce8bc077dc6c059044b8f914d1e1",
     "semantic_hash": ""
   },
   "app/Livewire/Tutorial/Index.php": {
@@ -185,8 +185,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/Units/LegacySale.php": {
-    "mtime": 1788751034.6584103,
-    "ast_hash": "682ff69dd9b49fc0db5adaad6960a8d9",
+    "mtime": 1796497480.237121,
+    "ast_hash": "2af3bf2897e9664bad06a7d434d4a7c5",
     "semantic_hash": ""
   },
   "app/Livewire/Units/Show.php": {
@@ -240,13 +240,13 @@
     "semantic_hash": ""
   },
   "app/Models/ManualInvoice.php": {
-    "mtime": 1785320829.2970183,
-    "ast_hash": "f08628dddbe43abbc82c2a0439a89745",
-    "semantic_hash": "f08628dddbe43abbc82c2a0439a89745"
+    "mtime": 1796497480.650125,
+    "ast_hash": "671c7d36080511ddc5c562fdb9e20eb9",
+    "semantic_hash": ""
   },
   "app/Models/OfficialDocument.php": {
-    "mtime": 1786962513.9602578,
-    "ast_hash": "d242736ca911e17ef83c9b8f04dcf126",
+    "mtime": 1796497464.2129602,
+    "ast_hash": "6254ccd428999339cf0f38bbf8b5b99a",
     "semantic_hash": ""
   },
   "app/Models/PriceProposal.php": {
@@ -300,8 +300,8 @@
     "semantic_hash": "3b6d84b66b0f147fe2249ccc18834d66"
   },
   "app/Models/WorkerUnitPayroll.php": {
-    "mtime": 1786330863.743438,
-    "ast_hash": "7b6a24356fe4ec86cbf834b8d6d1ab58",
+    "mtime": 1796497464.3299613,
+    "ast_hash": "b284320adf342ac1fc8f0b1178c5cfad",
     "semantic_hash": ""
   },
   "app/Providers/AppServiceProvider.php": {
@@ -2485,8 +2485,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/Units/Concerns/HasUnitProposalsAndSpp.php": {
-    "mtime": 1794382473.9764724,
-    "ast_hash": "5360bb6bfe015565397b8bc826232e23",
+    "mtime": 1796497480.5011237,
+    "ast_hash": "0fd845c6ad5f9d73e189fe70a607b53b",
     "semantic_hash": ""
   },
   "app/Livewire/Units/Concerns/HasUnitWorkers.php": {
@@ -2560,8 +2560,8 @@
     "semantic_hash": ""
   },
   "app/Models/OfferLetter.php": {
-    "mtime": 1796464117.1285105,
-    "ast_hash": "69789d372e293636f6cfb4c8cabd45e3",
+    "mtime": 1796497464.1099591,
+    "ast_hash": "a6b92b4d3d29c399afeb7bcc2b5586c0",
     "semantic_hash": ""
   },
   "app/Models/OfferLetterItem.php": {
@@ -2580,13 +2580,13 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/offer-letters/partials/modal-form.blade.php": {
-    "mtime": 1796464117.26051,
-    "ast_hash": "ece207c6452d8994187b202abdd3d048",
+    "mtime": 1796497552.9738307,
+    "ast_hash": "12dcb676f4cb45ad42f0f351ec392f0c",
     "semantic_hash": ""
   },
   "resources/views/offer_letters/pdf.blade.php": {
-    "mtime": 1796463779.379915,
-    "ast_hash": "b7fd57f0c8acc56f60823b16587e4548",
+    "mtime": 1796497509.1914074,
+    "ast_hash": "efe8bd89ac4ffed33bc036a30de6d444",
     "semantic_hash": ""
   },
   "resources/views/offer_letters/verify_public.blade.php": {
@@ -2595,8 +2595,18 @@
     "semantic_hash": ""
   },
   "tests/Feature/OfferLetterTest.php": {
-    "mtime": 1796464134.1564455,
-    "ast_hash": "64e6911b26b7e8e9bc0a5220022afbb7",
+    "mtime": 1796497553.100832,
+    "ast_hash": "93752b65147076de3347f5734159da57",
+    "semantic_hash": ""
+  },
+  "app/Services/LetterNumberService.php": {
+    "mtime": 1796497594.1302187,
+    "ast_hash": "9606f8d265c90744fb40d150a25ac398",
+    "semantic_hash": ""
+  },
+  "database/migrations/2026_12_06_000001_add_spk_number_to_worker_unit_payrolls_table.php": {
+    "mtime": 1796497594.9862268,
+    "ast_hash": "618f39bbf489cdbb156049ae271690df",
     "semantic_hash": ""
   }
 }

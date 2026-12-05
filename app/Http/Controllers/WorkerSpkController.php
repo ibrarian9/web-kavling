@@ -23,8 +23,7 @@ class WorkerSpkController extends Controller
         $unit = $payroll->unit;
         $creator = $payroll->creator;
 
-        $projectCode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $project->name), 0, 4));
-        $spkNumber = 'SPK/APA/' . $projectCode . '/' . strtoupper($unit->code) . '/' . date('Y/m', strtotime($payroll->created_at)) . '/' . str_pad($payroll->id, 4, '0', STR_PAD_LEFT);
+        $spkNumber = $payroll->effective_spk_number;
 
         $verifyUrl = route('verify.worker-spk', $payroll->id);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
@@ -69,8 +68,7 @@ class WorkerSpkController extends Controller
             'creator'
         ])->findOrFail($id);
 
-        $projectCode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $payroll->project->name), 0, 4));
-        $spkNumber = 'SPK/APA/' . $projectCode . '/' . strtoupper($payroll->unit->code) . '/' . date('Y/m', strtotime($payroll->created_at)) . '/' . str_pad($payroll->id, 4, '0', STR_PAD_LEFT);
+        $spkNumber = $payroll->effective_spk_number;
 
         return view('units.verify_spk_public', [
             'payroll' => $payroll,

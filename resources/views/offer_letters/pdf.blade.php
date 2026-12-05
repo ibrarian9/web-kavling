@@ -27,13 +27,13 @@
             margin-bottom: 4px;
         }
         .letterhead-logo-cell {
-            width: 74px;
+            width: 64px;
             vertical-align: middle;
-            padding-right: 4px;
+            padding-right: 6px;
         }
         .letterhead-logo-img {
-            width: 68px;
-            height: 66px;
+            width: 56px;
+            height: 54px;
             display: block;
         }
         .letterhead-text-cell {
@@ -52,15 +52,9 @@
             font-size: 11pt;
             font-weight: bold;
             color: #6b3f8a;
-            letter-spacing: 0.6px;
-            margin-top: 2px;
-            text-transform: uppercase;
-        }
-        .company-contact {
-            font-size: 8.6pt;
-            font-weight: bold;
-            color: #6b3f8a;
+            letter-spacing: 0.8px;
             margin-top: 3px;
+            text-transform: uppercase;
         }
         .letterhead-rule-top {
             border-top: 2.5px solid #6b3f8a;
@@ -361,7 +355,6 @@
             <td class="letterhead-text-cell">
                 <div class="company-name">{{ \App\Models\OfferLetter::DEFAULT_COMPANY_NAME }}</div>
                 <div class="company-tagline">{{ \App\Models\OfferLetter::DEFAULT_COMPANY_TAGLINE }}</div>
-                <div class="company-contact">{{ \App\Models\OfferLetter::DEFAULT_COMPANY_CONTACT }}</div>
             </td>
         </tr>
     </table>
@@ -514,9 +507,8 @@
     <div class="page-footer">
         <table class="footer-bar-table">
             <tr>
-                <td style="width: 41%;">{{ \App\Models\OfferLetter::DEFAULT_COMPANY_ADDRESS }}</td>
-                <td style="width: 39%; white-space: nowrap;">Telp / WA: {{ \App\Models\OfferLetter::DEFAULT_COMPANY_PHONE }}</td>
-                <td style="width: 20%; text-align: right; color: #cbd5e1; white-space: nowrap;">{{ $offer->letter_number }}</td>
+                <td style="width: 68%; font-weight: bold; letter-spacing: 0.4px;">{{ \App\Models\OfferLetter::DEFAULT_COMPANY_NAME }} &bull; {{ \App\Models\OfferLetter::DEFAULT_COMPANY_TAGLINE }}</td>
+                <td style="width: 32%; text-align: right; color: #cbd5e1; white-space: nowrap;">{{ $offer->letter_number }}</td>
                 <td class="footer-accent">&nbsp;</td>
             </tr>
         </table>

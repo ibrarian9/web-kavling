@@ -194,7 +194,7 @@ class LegacySale extends Component
             ]);
 
             // 4. Create OfficialDocument (SPP)
-            $docNumber = 'SPP/HISTORIS/' . strtoupper($project->name) . '/' . date('Y/m', strtotime($this->sale_date)) . '/' . str_pad($unit->id, 4, '0', STR_PAD_LEFT);
+            $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, $this->sale_date);
             $officialDoc = OfficialDocument::create([
                 'unit_id' => $unit->id,
                 'price_proposal_id' => $proposal->id,

@@ -5,10 +5,16 @@ namespace Tests\Feature;
 use App\Livewire\OfferLetters\Index;
 use App\Models\OfferLetter;
 use App\Models\OfferLetterItem;
+use App\Models\OfficialDocument;
+use App\Models\PriceProposal;
 use App\Models\Project;
 use App\Models\Unit;
 use App\Models\User;
+use App\Models\Worker;
+use App\Models\WorkerUnitPayroll;
+use App\Services\LetterNumberService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -355,5 +361,227 @@ class OfferLetterTest extends TestCase
         $this->get(route('verify.offer-letter', $offer->uuid))
             ->assertOk()
             ->assertSee('Tanah Perkebunan Sawit');
+    }
+
+    public function test_unified_letter_number_continues_across_all_system_letters_and_resets_every_new_year(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 5, 10, 0, 0));
+
+        try {
+            $founder = $this->createUserWithRole('founder');
+            $project = Project::create([
+                'name' => 'Griya Atlantik Terpadu',
+                'location' => 'Pekanbaru',
+                'standard_land_area' => 120,
+                'base_price' => 200000000,
+                'excess_price_per_sqm' => 1500000,
+                'created_by' => $founder->id,
+            ]);
+
+            $unit1 = Unit::create([
+                'project_id' => $project->id,
+                'code' => 'U-01',
+                'category' => 'kavling',
+                'type' => 'Standar',
+                'land_area' => 120,
+                'hpp' => 150000000,
+                'final_selling_price' => 200000000,
+                'status' => 'terjual',
+                'created_by' => $founder->id,
+            ]);
+            $unit2 = Unit::create([
+                'project_id' => $project->id,
+                'code' => 'U-02',
+                'category' => 'kavling',
+                'type' => 'Standar',
+                'land_area' => 120,
+                'hpp' => 150000000,
+                'final_selling_price' => 200000000,
+                'status' => 'terjual',
+                'created_by' => $founder->id,
+            ]);
+
+            $proposal1 = PriceProposal::create([
+                'unit_id' => $unit1->id,
+                'hpp_price' => 150000000,
+                'proposed_price' => 200000000,
+                'margin' => 50000000,
+                'proposed_by' => $founder->id,
+                'status' => 'disetujui',
+            ]);
+            $proposal2 = PriceProposal::create([
+                'unit_id' => $unit2->id,
+                'hpp_price' => 150000000,
+                'proposed_price' => 200000000,
+                'margin' => 50000000,
+                'proposed_by' => $founder->id,
+                'status' => 'disetujui',
+            ]);
+
+            // 2 surat SPP lama pada tahun 2026
+            OfficialDocument::create([
+                'unit_id' => $unit1->id,
+                'price_proposal_id' => $proposal1->id,
+                'document_number' => 'SPP/LAMA/2026/05/001',
+                'buyer_name' => 'Pembeli Lama 1',
+                'buyer_contact' => '0811111111',
+                'buyer_address' => 'Pekanbaru',
+                'issued_by' => $founder->id,
+                'issued_at' => Carbon::create(2026, 5, 10),
+            ]);
+            OfficialDocument::create([
+                'unit_id' => $unit2->id,
+                'price_proposal_id' => $proposal2->id,
+                'document_number' => 'SPP/LAMA/2026/06/002',
+                'buyer_name' => 'Pembeli Lama 2',
+                'buyer_contact' => '0822222222',
+                'buyer_address' => 'Pekanbaru',
+                'issued_by' => $founder->id,
+                'issued_at' => Carbon::create(2026, 6, 12),
+            ]);
+
+            // 1 surat SPK pada tahun 2026 -> otomatis mendapat nomor urut 003
+            $worker = Worker::create([
+                'name' => 'Mandor Jono',
+                'type' => 'mandor',
+                'specialty' => 'Bangunan',
+                'status' => 'active',
+            ]);
+            $spk2026 = WorkerUnitPayroll::create([
+                'worker_id' => $worker->id,
+                'project_id' => $project->id,
+                'unit_id' => $unit1->id,
+                'agreed_salary' => 15000000,
+                'paid_amount' => 0,
+                'payment_frequency' => 'mingguan',
+                'status' => 'berjalan',
+                'created_by' => $founder->id,
+            ]);
+            $this->assertSame('003/SPK/APA/XII/2026', $spk2026->spk_number);
+
+            // Surat Penawaran baru di 2026 -> TIDAK mulai dari 001, melainkan melanjutkan ke 004
+            Livewire::actingAs($founder)
+                ->test(Index::class)
+                ->call('openCreateModal')
+                ->assertSet('letter_number', '004/SPH/APA/XII/2026')
+                ->set('recipient_name', 'Bapak Calon Pembeli')
+                ->set('items.0.description', 'Tanah Perumahan')
+                ->set('items.0.price', '500.000.000')
+                ->call('save')
+                ->assertHasNoErrors();
+
+            $offer2026 = OfferLetter::latest('id')->firstOrFail();
+            $this->assertSame('004/SPH/APA/XII/2026', $offer2026->letter_number);
+
+            // SPP baru di 2026 -> otomatis melanjutkan ke 005 & SPJB-nya memakai urutan 005
+            $spp2026 = OfficialDocument::create([
+                'unit_id' => $unit1->id,
+                'price_proposal_id' => $proposal1->id,
+                'buyer_name' => 'Pembeli Baru 2026',
+                'buyer_contact' => '0833333333',
+                'buyer_address' => 'Pekanbaru',
+                'issued_by' => $founder->id,
+                'issued_at' => Carbon::create(2026, 12, 6),
+            ]);
+            $this->assertSame('005/SPP/APA/XII/2026', $spp2026->document_number);
+            $this->assertSame('005/SPJB/APA/XII/2026', LetterNumberService::deriveSpjbNumber($spp2026));
+
+            // AWAL TAHUN BARU 2027 -> seluruh surat reset kembali ke 001!
+            Carbon::setTestNow(Carbon::create(2027, 1, 2, 9, 0, 0));
+
+            $offer2027 = OfferLetter::create([
+                'document_title' => 'PENAWARAN HARGA',
+                'category' => 'Kavling',
+                'letter_city' => 'Pekanbaru',
+                'letter_date' => '2027-01-02',
+                'subject' => 'Penawaran Awal Tahun 2027',
+                'recipient_name' => 'Bapak Tahun Baru',
+                'opening_paragraph' => OfferLetter::defaultOpeningForCategory('Kavling'),
+                'closing_paragraph' => OfferLetter::defaultClosing(),
+                'total_amount' => 150000000,
+                'created_by' => $founder->id,
+                'signer_name' => $founder->name,
+                'signer_position' => 'Direktur Utama',
+            ]);
+            $this->assertSame('001/SPH/APA/I/2027', $offer2027->letter_number);
+
+            $spp2027 = OfficialDocument::create([
+                'unit_id' => $unit2->id,
+                'price_proposal_id' => $proposal2->id,
+                'buyer_name' => 'Pembeli Awal 2027',
+                'buyer_contact' => '0844444444',
+                'buyer_address' => 'Pekanbaru',
+                'issued_by' => $founder->id,
+                'issued_at' => Carbon::create(2027, 1, 3),
+            ]);
+            $this->assertSame('002/SPP/APA/I/2027', $spp2027->document_number);
+
+            $spk2027 = WorkerUnitPayroll::create([
+                'worker_id' => $worker->id,
+                'project_id' => $project->id,
+                'unit_id' => $unit2->id,
+                'agreed_salary' => 20000000,
+                'paid_amount' => 0,
+                'payment_frequency' => 'mingguan',
+                'status' => 'berjalan',
+                'created_by' => $founder->id,
+            ]);
+            $this->assertSame('003/SPK/APA/I/2027', $spk2027->spk_number);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_offer_letter_template_and_preview_omit_company_address_and_phone(): void
+    {
+        $founder = $this->createUserWithRole('founder', [
+            'name' => 'Arief Hidayat',
+            'position' => 'Direktur Utama PT. ATLANTIK PERKASA ABADI',
+        ]);
+
+        // Live preview pada modal tidak menampilkan alamat perusahaan maupun nomor HP
+        Livewire::actingAs($founder)
+            ->test(Index::class)
+            ->call('openCreateModal')
+            ->assertDontSee(OfferLetter::DEFAULT_COMPANY_ADDRESS)
+            ->assertDontSee(OfferLetter::DEFAULT_COMPANY_CONTACT)
+            ->assertDontSee('0823 8953 2416')
+            ->assertDontSee('0857 6254 2393');
+
+        $offer = OfferLetter::create([
+            'document_title' => 'PENAWARAN HARGA',
+            'category' => 'Tanah untuk Perumahan',
+            'letter_city' => 'Pekanbaru',
+            'letter_date' => '2026-12-06',
+            'subject' => 'Penawaran Tanpa Alamat dan HP di Kop/Footer',
+            'recipient_name' => 'Bapak Andi',
+            'opening_paragraph' => OfferLetter::defaultOpeningForCategory('Tanah untuk Perumahan'),
+            'closing_paragraph' => OfferLetter::defaultClosing(),
+            'total_amount' => 300000000,
+            'created_by' => $founder->id,
+            'signer_name' => $founder->name,
+            'signer_position' => $founder->position,
+        ]);
+        $offer->items()->create([
+            'sort_order' => 1,
+            'description' => 'Lahan Perumahan',
+            'price' => 300000000,
+            'unit_label' => '1.500 m²',
+        ]);
+
+        $html = view('offer_letters.pdf', [
+            'offer' => $offer->load('items'),
+            'totalAmount' => 300000000,
+            'terbilang' => 'Tiga Ratus Juta Rupiah',
+            'logoDataUri' => '',
+            'verifyUrl' => route('verify.offer-letter', $offer->uuid),
+            'qrCodeUrl' => '',
+        ])->render();
+
+        $this->assertStringNotContainsString(OfferLetter::DEFAULT_COMPANY_ADDRESS, $html);
+        $this->assertStringNotContainsString(OfferLetter::DEFAULT_COMPANY_CONTACT, $html);
+        $this->assertStringNotContainsString('0823 8953 2416', $html);
+        $this->assertStringNotContainsString('0857 6254 2393', $html);
+        $this->assertStringContainsString(OfferLetter::DEFAULT_COMPANY_NAME, $html);
     }
 }

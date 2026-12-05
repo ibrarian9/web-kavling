@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\LetterNumberService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,6 +31,18 @@ class OfficialDocument extends Model
     protected $casts = [
         'issued_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $doc) {
+            if (empty($doc->document_number)) {
+                $doc->document_number = LetterNumberService::generate(
+                    LetterNumberService::CODE_SPP,
+                    $doc->issued_at ?? now()
+                );
+            }
+        });
+    }
 
     public function unit(): BelongsTo
     {

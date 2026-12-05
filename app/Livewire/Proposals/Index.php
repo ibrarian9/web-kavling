@@ -322,7 +322,7 @@ class Index extends Component
                 // Auto-create OfficialDocument so Marketing gets the PDF immediately upon approval
                 $existingDoc = OfficialDocument::where('price_proposal_id', $proposal->id)->first();
                 if (!$existingDoc) {
-                    $docNumber = 'INV/SPP/' . date('Y/m') . '/' . str_pad($proposal->id, 4, '0', STR_PAD_LEFT);
+                    $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
                     OfficialDocument::create([
                         'unit_id' => $proposal->unit_id,
                         'price_proposal_id' => $proposal->id,
@@ -374,7 +374,7 @@ class Index extends Component
 
         $proposal = PriceProposal::with('unit.project')->findOrFail($this->doc_proposal_id);
 
-        $docNumber = 'SPP/' . strtoupper($proposal->unit->project->name) . '/' . date('Y/m') . '/' . str_pad(rand(1, 999), 3, '0', STR_PAD_LEFT);
+        $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
 
         $doc = OfficialDocument::create([
             'unit_id' => $proposal->unit_id,

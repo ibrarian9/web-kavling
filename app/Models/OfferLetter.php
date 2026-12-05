@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\LetterNumberService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -71,48 +72,12 @@ class OfferLetter extends Model
 
     public static function romanMonth(int $month): string
     {
-        $map = [
-            1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV',
-            5 => 'V', 6 => 'VI', 7 => 'VII', 8 => 'VIII',
-            9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII',
-        ];
-
-        return $map[$month] ?? 'I';
+        return LetterNumberService::romanMonth($month);
     }
 
     public static function generateDefaultLetterNumber($date = null): string
     {
-        $carbon = $date ? Carbon::parse($date) : now();
-        $year = (int) $carbon->format('Y');
-        $month = (int) $carbon->format('n');
-        $roman = self::romanMonth($month);
-
-        $existingNumbers = static::query()
-            ->where(function ($query) use ($year) {
-                $query->whereYear('letter_date', $year)
-                    ->orWhere('letter_number', 'like', '%/' . $year);
-            })
-            ->pluck('letter_number');
-
-        $maxSeq = 0;
-        foreach ($existingNumbers as $number) {
-            if (preg_match('/^(\d+)\//', (string) $number, $matches)) {
-                $num = (int) $matches[1];
-                if ($num > $maxSeq) {
-                    $maxSeq = $num;
-                }
-            }
-        }
-
-        $seq = $maxSeq + 1;
-        $candidate = sprintf('%03d/SPH/APA/%s/%d', $seq, $roman, $year);
-
-        while (static::where('letter_number', $candidate)->exists()) {
-            $seq++;
-            $candidate = sprintf('%03d/SPH/APA/%s/%d', $seq, $roman, $year);
-        }
-
-        return $candidate;
+        return LetterNumberService::generate(LetterNumberService::CODE_OFFER_LETTER, $date);
     }
 
     public static function resolvePresetKey(string $category): ?string
@@ -165,7 +130,7 @@ class OfferLetter extends Model
 
     public static function defaultClosing(): string
     {
-        return 'Jika Bapak/Ibu memiliki pertanyaan lebih lanjut terkait penawaran ini atau ingin berdiskusi lebih detail, silakan menghubungi kami di nomor 0823 8953 2416 / 0857 6254 2393. Kami akan dengan senang hati membantu. Besar harapan kami penawaran ini dapat menjadi awal kerja sama yang baik. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.';
+        return 'Jika Bapak/Ibu memiliki pertanyaan lebih lanjut terkait penawaran ini atau ingin berdiskusi lebih detail, silakan menghubungi kami secara langsung. Kami akan dengan senang hati membantu. Besar harapan kami penawaran ini dapat menjadi awal kerja sama yang baik. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.';
     }
 
     public function creator(): BelongsTo
