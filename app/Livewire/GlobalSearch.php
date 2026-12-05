@@ -57,7 +57,7 @@ class GlobalSearch extends Component
                 ['title' => 'Surat Resmi SPP (PDF)', 'category' => 'Menu', 'url' => route('documents.index'), 'icon' => 'document-text'],
             ] : []),
             ...($u && $u->isFounder() ? [
-                ['title' => 'Surat Pemindahbukuan (Bank)', 'category' => 'Menu', 'url' => route('standing-instructions.index'), 'icon' => 'document-text'],
+                ['title' => 'Surat Penawaran (Kavling & Tanah)', 'category' => 'Menu', 'url' => route('offer-letters.index'), 'icon' => 'document-text'],
             ] : []),
             ...($u && ($u->isAdminOrFounder() || $u->isSupervisor() || $u->isMarketing() || $u->isFinance()) ? [
                 ['title' => 'Daily Activity Report', 'category' => 'Menu', 'url' => route('daily-activity-reports.index'), 'icon' => 'chart-bar'],

@@ -273,19 +273,19 @@
                     </a>
                 @endif
 
-                <!-- Surat Pemindahbukuan Bank (Founder Only) -->
+                <!-- Surat Penawaran Harga (Founder Only) -->
                 @if($isF)
-                    <a href="{{ route('standing-instructions.index') }}" wire:navigate.hover @click="mobileMenuOpen = false" 
-                       :title="!sidebarExpanded ? 'Surat Pemindahbukuan' : ''"
+                    <a href="{{ route('offer-letters.index') }}" wire:navigate.hover @click="mobileMenuOpen = false" 
+                       :title="!sidebarExpanded ? 'Surat Penawaran' : ''"
                        :class="sidebarExpanded ? 'justify-between px-3 py-2' : 'justify-center p-2.5'"
-                       class="flex items-center rounded-xl text-xs sm:text-sm font-medium transition-colors group {{ request()->routeIs('standing-instructions.*') ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/10 text-emerald-400 font-bold border-l-4 border-emerald-500 shadow-2xs' : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-100 hover:translate-x-0.5' }}">
+                       class="flex items-center rounded-xl text-xs sm:text-sm font-medium transition-colors group {{ request()->routeIs('offer-letters.*') ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/10 text-emerald-400 font-bold border-l-4 border-emerald-500 shadow-2xs' : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-100 hover:translate-x-0.5' }}">
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="p-1.5 rounded-lg transition-colors {{ request()->routeIs('standing-instructions.*') ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800/60 text-slate-400 group-hover:text-slate-200 group-hover:bg-slate-700/60' }}">
+                            <div class="p-1.5 rounded-lg transition-colors {{ request()->routeIs('offer-letters.*') ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800/60 text-slate-400 group-hover:text-slate-200 group-hover:bg-slate-700/60' }}">
                                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                             </div>
-                            <span x-show="sidebarExpanded" class="truncate">Surat Pemindahbukuan</span>
+                            <span x-show="sidebarExpanded" class="truncate">Surat Penawaran</span>
                         </div>
-                        @if(request()->routeIs('standing-instructions.*'))
+                        @if(request()->routeIs('offer-letters.*'))
                             <span x-show="sidebarExpanded" class="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-sm"></span>
                         @endif
                     </a>

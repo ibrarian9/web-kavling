@@ -1,43 +1,42 @@
 # Graph Report - web-kavling  (2026-12-05)
 
 ## Corpus Check
-- 519 files · ~263,024 words
+- 519 files · ~264,662 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2176 nodes · 4266 edges · 360 communities (243 shown, 117 thin omitted)
-- Extraction: 82% EXTRACTED · 18% INFERRED · 0% AMBIGUOUS · INFERRED: 774 edges (avg confidence: 0.8)
+- 2190 nodes · 4298 edges · 364 communities (246 shown, 118 thin omitted)
+- Extraction: 82% EXTRACTED · 18% INFERRED · 0% AMBIGUOUS · INFERRED: 783 edges (avg confidence: 0.8)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `60e4b76e`
+- Built from commit: `f0a66877`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- CashflowTransaction.php
-- Illuminate\Database\Eloquent\Relations\BelongsTo
-- post-create-project-cmd
+- Illuminate\Database\Eloquent\Factories\HasFactory
+- Index
 - composer.json
 - Index
 - Index
 - Show
-- DailyActivityReport
+- Index
 - scripts
 - Booking
-- Index
+- UnitCommission
 - Index
 - Illuminate\Database\Seeder
-- ActivityLogger
+- PriceProposal
 - CashflowTransaction
 - Index
 - package.json
-- Index
+- web.php
 - units/show.blade.php
 - OfficialDocument
-- WeeklyMaterialPurchase
+- Illuminate\Database\Eloquent\Relations\BelongsTo
 - projects/show.blade.php
-- ProjectPayment
+- LandPaymentReceiptController
 - Index
 - installments/index.blade.php
 - cashflow/index.blade.php
@@ -67,8 +66,8 @@
 - header-actions.blade.php
 - users/index.blade.php
 - projects/index.blade.php
-- Show
-- Worker
+- MaterialPurchaseReceiptController
+- Index
 - closePaymentModal
 - closeSiteplanUnitModal
 - worker-table-list.blade.php
@@ -126,7 +125,7 @@
 - README.md
 - OrphanCashflowAuditor.php
 - modal-payment-process.blade.php
-- ActivityLogTest
+- ActivityLogger
 - require
 - WorkerUnitPayroll
 - HasUnitMaterials.php
@@ -137,16 +136,16 @@
 - tab-payments-table.blade.php
 - ExternalProject
 - table-list.blade.php
-- UnitCommissionPayment
+- .run
 - CompanyDebt
 - modal-direct-proposal.blade.php
-- WorkerAssignment
-- ContractorAndInstallmentCancellationTest
+- DateHelper
+- ActivityLogsNotificationTabTest
 - require-dev
 - daily-activity-reports/index.blade.php
 - tab-unit-installments.blade.php
 - setup
-- ActivityLogger.php
+- Index
 - daily-activity-reports/partials/header-banner.blade.php
 - modal-detail.blade.php
 - modal-form.blade.php
@@ -156,7 +155,7 @@
 - Index
 - closeLandPaymentModal
 - modal-export-pdf.blade.php
-- CashflowSeparationAndExportTest
+- DailyActivityReport
 - psr-4
 - payables/index.blade.php
 - section-commissions.blade.php
@@ -168,7 +167,7 @@
 - modal-commission.blade.php
 - modal-commission-payment.blade.php
 - tab-worker-payrolls.blade.php
-- ActivityLog
+- Worker
 - modal-create-bill.blade.php
 - modal-create-commission.blade.php
 - LegacySale
@@ -182,54 +181,56 @@
 - {{ $closeClick }}
 - {{ $closeAction }}
 - receipt-upload.blade.php
-- Index
-- standing-instructions/index.blade.php
+- HasUnitProposalsAndSpp.php
+- AdminPriceRestrictionsAndUnitExpensesTest
 - Project
-- ActivityLogsNotificationTabTest
 - modal-edit-transaction.blade.php
 - modal-generate.blade.php
 - manual-invoices/partials/modal-form.blade.php
 - modal-manage-pengawas.blade.php
 - modal-project-form.blade.php
-- Controller
+- Illuminate\Http\Request
 - modal-detail-land-payment.blade.php
 - {{ $modalAction }}({{ $u->id }})
-- standing-instructions/partials/modal-form.blade.php
+- offer-letters/partials/modal-form.blade.php
 - InstallmentPayment
-- EmployeeSalary
-- .exportPdf
-- WithDatePeriodFilter.php
+- WorkerSalaryPayment
+- Controller
+- Livewire\WithPagination
 - AllPagesTest
 - InactiveAccountLoginTest
-- EmployeePayrollPayment
-- UniqueUnitCodeTest
+- offer-letters/index.blade.php
 - keywords
 - UNIVERSAL AI CODING AGENT DIRECTIVES
-- ProjectReportController
-- AdminRoleCrudTest
+- WorkerSpkController
+- WorkerAssignment
+- BookingRejectionAndHppVisibilityTest
 - AuditAllButtonsTest
 - external-projects/show.blade.php
 - tab-company-debts.blade.php
+- .exportPdf
 - User.php
-- UnitDetailResponsivenessAndRoleTest
+- post-create-project-cmd
 - modal-create-debt.blade.php
 - modal-pay-debt.blade.php
-- Index
-- ManualInvoiceController
+- Livewire\Component
 - external-projects/index.blade.php
-- BulkMaterialPurchaseTest
 - static
-- ImageCompressor
-- GlobalSearchTest
+- BookingReceiptController
+- UniqueUnitCodeTest
+- PayrollReceiptController
+- .exportPdf
+- .render
+- .exportPdf
 
 ## God Nodes (most connected - your core abstractions)
-1. `Unit` - 149 edges
-2. `User` - 134 edges
-3. `Project` - 86 edges
+1. `Unit` - 150 edges
+2. `User` - 136 edges
+3. `Project` - 87 edges
 4. `ActivityLogger` - 86 edges
 5. `CashflowTransaction` - 83 edges
 6. `Index` - 45 edges
-7. `TestCase` - 43 edges
+7. `TestCase` - 45 edges
 8. `Index` - 40 edges
 9. `DailyActivityReport` - 38 edges
 10. `WeeklyMaterialPurchase` - 38 edges
@@ -237,51 +238,51 @@
 ## Surprising Connections (you probably didn't know these)
 - `createTestProjectForValidation()` --calls--> `Project`  [INFERRED]
   tests/Feature/LivewireFileUploadValidationTest.php → app/Models/Project.php
+- `openBookingModal()` --calls--> `Unit`  [INFERRED]
+  app/Livewire/Units/Concerns/HasUnitBookingsAndCommissions.php → app/Models/Unit.php
+- `openCommissionModal()` --calls--> `Unit`  [INFERRED]
+  app/Livewire/Units/Concerns/HasUnitBookingsAndCommissions.php → app/Models/Unit.php
+- `updatedUnitCommPercentage()` --calls--> `Unit`  [INFERRED]
+  app/Livewire/Units/Concerns/HasUnitBookingsAndCommissions.php → app/Models/Unit.php
 - `openCommissionPaymentModal()` --calls--> `UnitCommission`  [INFERRED]
   app/Livewire/Units/Concerns/HasUnitBookingsAndCommissions.php → app/Models/UnitCommission.php
-- `openInstallmentPaymentModal()` --calls--> `Unit`  [INFERRED]
-  app/Livewire/Units/Concerns/HasUnitInstallments.php → app/Models/Unit.php
-- `openConvertToCashModal()` --calls--> `Unit`  [INFERRED]
-  app/Livewire/Units/Concerns/HasUnitInstallments.php → app/Models/Unit.php
-- `editMaterialPurchase()` --calls--> `WeeklyMaterialPurchase`  [INFERRED]
-  app/Livewire/Units/Concerns/HasUnitMaterials.php → app/Models/WeeklyMaterialPurchase.php
 
 ## Import Cycles
 - None detected.
 
-## Communities (360 total, 117 thin omitted)
+## Communities (364 total, 118 thin omitted)
 
-### Community 1 - "Illuminate\Database\Eloquent\Relations\BelongsTo"
-Cohesion: 0.21
-Nodes (4): StandingInstructionItem, Illuminate\Database\Eloquent\Factories\HasFactory, Illuminate\Database\Eloquent\Model, Illuminate\Database\Eloquent\Relations\BelongsTo
-
-### Community 2 - "post-create-project-cmd"
-Cohesion: 0.50
-Nodes (4): post-create-project-cmd, @php artisan key:generate --ansi, @php artisan migrate --graceful --ansi, @php -r \"file_exists('database/database.sqlite') || touch('database/database.sqlite');\
+### Community 2 - "Index"
+Cohesion: 0.06
+Nodes (6): EmployeeSalarySlipController, OfferLetterPdfController, Index, OfferLetter, TerbilangHelper, OfferLetterTest
 
 ### Community 3 - "composer.json"
 Cohesion: 0.14
 Nodes (13): autoload-dev, psr-4, description, extra, laravel, dont-discover, license, minimum-stability (+5 more)
 
+### Community 5 - "Index"
+Cohesion: 0.07
+Nodes (3): DeleteLandPaymentAction, Index, ProjectPayment
+
 ### Community 9 - "scripts"
 Cohesion: 0.12
 Nodes (16): scripts, dev, octane, post-autoload-dump, post-update-cmd, pre-package-uninstall, test, Composer\\Config::disableProcessTimeout (+8 more)
 
-### Community 10 - "Booking"
-Cohesion: 0.08
-Nodes (4): Index, Booking, me_date(), BookingRejectionAndHppVisibilityTest
+### Community 12 - "Index"
+Cohesion: 0.10
+Nodes (3): ManualInvoiceController, Index, ManualInvoice
 
 ### Community 13 - "Illuminate\Database\Seeder"
-Cohesion: 0.12
-Nodes (12): BookingSeeder, DailyActivityReportSeeder, DatabaseSeeder, FinancialSeeder, OfficialDocumentSeeder, PriceProposalSeeder, ProductionSeeder, ProjectSeeder (+4 more)
+Cohesion: 0.11
+Nodes (13): BookingSeeder, DailyActivityReportSeeder, DatabaseSeeder, FinancialSeeder, OfficialDocumentSeeder, PayablesAndReceivablesSeeder, PriceProposalSeeder, ProductionSeeder (+5 more)
 
-### Community 15 - "ActivityLogger"
-Cohesion: 0.12
-Nodes (16): approveProposal(), deleteDirectProposal(), deleteDirectSpp(), editDirectProposal(), openDirectProposalModal(), openDirectSppModal(), saveDirectProposal(), saveDirectSpp() (+8 more)
+### Community 15 - "PriceProposal"
+Cohesion: 0.14
+Nodes (6): approveProposal(), saveDirectProposal(), saveDirectSpp(), Approval, HasOne, PriceProposal
 
 ### Community 16 - "CashflowTransaction"
-Cohesion: 0.17
-Nodes (3): CashflowTransaction, CascadeDeletionService, CashflowSyncAndDeleteTest
+Cohesion: 0.18
+Nodes (5): CashflowReportController, CashflowTransaction, CascadeDeletionService, Symfony\Component\HttpFoundation\StreamedResponse, CashflowSyncAndDeleteTest
 
 ### Community 18 - "package.json"
 Cohesion: 0.10
@@ -291,21 +292,13 @@ Nodes (20): concurrently, laravel-vite-plugin, micromodal, dependencies, micromo
 Cohesion: 0.09
 Nodes (22): livewire.units.partials.header-actions, livewire.units.partials.modal-booking, livewire.units.partials.modal-commission, livewire.units.partials.modal-commission-payment, livewire.units.partials.modal-convert-to-cash, livewire.units.partials.modal-direct-proposal, livewire.units.partials.modal-direct-spp, livewire.units.partials.modal-edit-unit (+14 more)
 
-### Community 21 - "OfficialDocument"
-Cohesion: 0.10
-Nodes (5): DocumentPdfController, Index, GlobalSearch, editDirectSpp(), OfficialDocument
-
-### Community 22 - "WeeklyMaterialPurchase"
-Cohesion: 0.06
-Nodes (5): UnitExpensesReportController, Index, WeeklyMaterialPurchase, WorkerSalaryPayment, AdminPriceRestrictionsAndUnitExpensesTest
+### Community 22 - "Illuminate\Database\Eloquent\Relations\BelongsTo"
+Cohesion: 0.14
+Nodes (3): OfferLetterItem, WeeklyMaterialPurchase, Illuminate\Database\Eloquent\Relations\BelongsTo
 
 ### Community 23 - "projects/show.blade.php"
 Cohesion: 0.15
 Nodes (12): livewire.projects.partials.header, livewire.projects.partials.kpi-dashboard, livewire.projects.partials.land-purchase-card, livewire.projects.partials.modal-legacy-sale, livewire.projects.partials.modal-payment, livewire.projects.partials.specifications-strip, livewire.projects.partials.tab-cashflow, livewire.projects.partials.tab-payments (+4 more)
-
-### Community 24 - "ProjectPayment"
-Cohesion: 0.13
-Nodes (3): DeleteLandPaymentAction, LandPaymentReceiptController, ProjectPayment
 
 ### Community 26 - "installments/index.blade.php"
 Cohesion: 0.15
@@ -314,10 +307,6 @@ Nodes (12): livewire.installments.partials.modal-convert-to-cash, livewire.insta
 ### Community 27 - "cashflow/index.blade.php"
 Cohesion: 0.15
 Nodes (12): editTransaction({{ $trx->id }}), livewire.cashflow.partials.modal-edit-transaction, livewire.cashflow.partials.modal-image-viewer, livewire.cashflow.partials.modal-manual-transaction, openDetailModal({{ $trx->id }}), openManualModal, livewire.cashflow.partials.modal-detail-transaction, openImageModal( (+4 more)
-
-### Community 28 - "PaymentReceiptController"
-Cohesion: 0.06
-Nodes (11): format_id_date(), format_id_datetime(), format_id_day_date(), format_id_diff(), format_id_full_date(), format_id_month_year(), EmployeeSalarySlipController, PaymentReceiptController (+3 more)
 
 ### Community 29 - "2. Activity Diagrams (Diagram Aktivitas UML)"
 Cohesion: 0.08
@@ -376,8 +365,8 @@ Cohesion: 0.33
 Nodes (5): livewire.workers.partials.worker-assign-modal, livewire.workers.partials.worker-form-modal, livewire.workers.partials.worker-header, livewire.workers.partials.worker-kpi-summary, livewire.workers.partials.worker-table-list
 
 ### Community 45 - "Unit"
-Cohesion: 0.09
-Nodes (9): deleteCommission(), openBookingModal(), openCommissionModal(), openCommissionPaymentModal(), saveBooking(), saveCommission(), updatedUnitCommPercentage(), Unit (+1 more)
+Cohesion: 0.11
+Nodes (4): CashflowVerificationController, Unit, Illuminate\Database\Eloquent\Relations\HasOne, UnitDetailResponsivenessAndRoleTest
 
 ### Community 46 - "section-payroll-borongan.blade.php"
 Cohesion: 0.40
@@ -411,13 +400,9 @@ Nodes (3): openEditModal({{ $u->id }}), openCreateModal, $set(
 Cohesion: 0.29
 Nodes (6): editProject({{ $p->id }}), livewire.projects.partials.modal-manage-pengawas, livewire.projects.partials.modal-project-form, openWorkerModal({{ $p->id }}), openModal, $set(
 
-### Community 54 - "Show"
-Cohesion: 0.13
-Nodes (3): Show, ExternalProjectMaterial, ExternalProjectWorkerWage
-
-### Community 55 - "Worker"
+### Community 55 - "Index"
 Cohesion: 0.10
-Nodes (3): Index, Worker, Illuminate\Database\Eloquent\Relations\HasMany
+Nodes (4): Index, EmployeePayrollPayment, EmployeeSalary, EmployeeSalarySeeder
 
 ### Community 88 - "worker-table-list.blade.php"
 Cohesion: 0.50
@@ -448,16 +433,12 @@ Cohesion: 0.15
 Nodes (12): 🗂️ 1. Categorization & Specifications Summary, 📐 2. Standard Layout & Anatomi Input Search (Pencarian Teks), 🔽 3. Standard Select Filter Dropdown (Pilihan Filter Table & Toolbar), 🪟 4. Standard Floating Popover Dropdown Menu (Menu Aksi / Opsi Melayang), 📝 5. Standard Form Input Controls (Form Modal & Entry Data), 🛠️ 6. Kelas CSS Terpusat di `resources/css/app.css`, 📋 7. Ringkasan Prinsip Implementasi, 💡 Contoh Kode Blade Component: (+4 more)
 
 ### Community 207 - "User"
-Cohesion: 0.14
-Nodes (4): User, Illuminate\Foundation\Auth\User, Illuminate\Notifications\Notifiable, Spatie\Permission\Traits\HasRoles
+Cohesion: 0.08
+Nodes (7): User, me_date(), Illuminate\Foundation\Auth\User, Illuminate\Notifications\Notifiable, Spatie\Permission\Traits\HasRoles, ActivityLogTest, CashflowSeparationAndExportTest
 
 ### Community 208 - "📐 2. Standardisasi Komponen Antarmuka (UI Components Standard)"
 Cohesion: 0.17
 Nodes (11): 🌟 1. Prinsip Utama Desain (Core Design Principles), 📐 2. Standardisasi Komponen Antarmuka (UI Components Standard), 🗺️ 3. Rencana Eksekusi Overhaul per Modul, A. Stat Metrics Summary Card, B. Filter & Search Toolbar Baris Tunggal, C. Data Table & List View Modern, 🌿 Clean & Uncluttered Layout, D. Modal Form Interaktif & Backdrop Blur (+3 more)
-
-### Community 211 - "Show"
-Cohesion: 0.17
-Nodes (5): deleteWorkerAssignment(), editWorkerAssignment(), openWorkerModal(), saveWorkerAssignment(), Show
 
 ### Community 213 - "🎴 Panduan Standarisasi Card Status & Badge Status (Status Card Design System)"
 Cohesion: 0.25
@@ -471,13 +452,13 @@ Nodes (7): About Laravel, Agentic Development, Code of Conduct, Contributing, Le
 Cohesion: 0.32
 Nodes (3): AuditOrphanCashflows, OrphanCashflowAuditor, Illuminate\Console\Command
 
+### Community 217 - "ActivityLogger"
+Cohesion: 0.10
+Nodes (21): RecordLandPaymentAction, deleteCommission(), openBookingModal(), openCommissionModal(), openCommissionPaymentModal(), processCommissionPayment(), saveBooking(), saveCommission() (+13 more)
+
 ### Community 218 - "require"
 Cohesion: 0.18
 Nodes (11): require, barryvdh/laravel-dompdf, laravel/framework, laravel/octane, laravel/tinker, livewire/livewire, php, simplesoftwareio/simple-qrcode (+3 more)
-
-### Community 220 - "WorkerUnitPayroll"
-Cohesion: 0.14
-Nodes (8): deletePayrollPayment(), deletePayrollSetup(), editPayrollPayment(), editPayrollSetup(), openPayrollPaymentModal(), openPayrollSetupModal(), savePayrollSetup(), WorkerUnitPayroll
 
 ### Community 221 - "HasUnitMaterials.php"
 Cohesion: 0.24
@@ -485,23 +466,23 @@ Nodes (10): addMaterialRow(), deleteMaterialPurchase(), editMaterialPurchase(), 
 
 ### Community 224 - "UnitInstallment"
 Cohesion: 0.11
-Nodes (5): DeleteInstallmentPaymentAction, SetupInstallmentSchemeAction, UnpaidInstallmentReportController, saveSetupInstallment(), UnitInstallment
+Nodes (6): ConvertInstallmentToCashAction, DeleteInstallmentPaymentAction, DeleteInstallmentSchemeAction, RecordInstallmentPaymentAction, SetupInstallmentSchemeAction, UnitInstallment
 
 ### Community 227 - "ExternalProject"
-Cohesion: 0.11
-Nodes (3): Index, ExternalProject, ExternalProjectsModuleTest
+Cohesion: 0.06
+Nodes (6): Index, Show, ExternalProject, ExternalProjectMaterial, ExternalProjectWorkerWage, ExternalProjectsModuleTest
 
-### Community 229 - "UnitCommissionPayment"
-Cohesion: 0.25
-Nodes (3): processCommissionPayment(), UnitCommissionPayment, Illuminate\Database\Eloquent\Relations\MorphOne
+### Community 229 - ".run"
+Cohesion: 0.15
+Nodes (3): CompanyDebtPayment, UnitCommissionPayment, Illuminate\Database\Eloquent\Relations\MorphOne
 
-### Community 230 - "CompanyDebt"
-Cohesion: 0.10
-Nodes (4): CompanyDebt, CompanyDebtPayment, ReceivablePayment, PayablesAndReceivablesSeeder
+### Community 233 - "DateHelper"
+Cohesion: 0.18
+Nodes (6): format_id_datetime(), format_id_day_date(), format_id_diff(), format_id_full_date(), format_id_month_year(), DateHelper
 
-### Community 233 - "WorkerAssignment"
+### Community 235 - "ActivityLogsNotificationTabTest"
 Cohesion: 0.13
-Nodes (3): Index, WorkerAssignment, PengawasManagementTest
+Nodes (3): ActivityLogsNotificationTabTest, BulkMaterialPurchaseTest, ContractorAndInstallmentCancellationTest
 
 ### Community 236 - "require-dev"
 Cohesion: 0.22
@@ -518,10 +499,6 @@ Nodes (5): openDetailModal({{ $inst->id }}), openPaymentModal({{ $inst->id }}), 
 ### Community 239 - "setup"
 Cohesion: 0.25
 Nodes (8): post-root-package-install, setup, composer install, npm install --ignore-scripts, npm run build, @php artisan key:generate, @php artisan migrate --force, @php -r \"file_exists('.env') || copy('.env.example', '.env');\
-
-### Community 242 - "ActivityLogger.php"
-Cohesion: 0.12
-Nodes (3): Livewire\Component, Livewire\WithFileUploads, Livewire\WithPagination
 
 ### Community 251 - "tab-land-payments.blade.php"
 Cohesion: 0.33
@@ -555,25 +532,41 @@ Nodes (3): openCreateBillModal, openSettleModal({{ $m->id }}), openViewerModal(
 Cohesion: 0.50
 Nodes (3): openCreateReceivableModal, openPayReceivableModal({{ $r->id }}), openViewerModal(
 
-### Community 301 - "standing-instructions/index.blade.php"
-Cohesion: 0.29
-Nodes (6): duplicateInstruction({{ $si->id }}), editInstruction({{ $si->id }}), livewire.standing-instructions.partials.modal-form, openCreateModal, openPdfPreview(, resetFilters
+### Community 276 - "Worker"
+Cohesion: 0.10
+Nodes (4): Dashboard, Index, Worker, Illuminate\Database\Eloquent\Relations\HasMany
+
+### Community 300 - "HasUnitProposalsAndSpp.php"
+Cohesion: 0.18
+Nodes (10): deleteDirectProposal(), deleteDirectSpp(), editDirectProposal(), editDirectSpp(), openDirectProposalModal(), openDirectSppModal(), updatedPropPricePerSqm(), updatedPropProposedPrice() (+2 more)
 
 ### Community 302 - "Project"
-Cohesion: 0.16
-Nodes (3): Project, createTestProjectForValidation(), SystemE2ESuiteTest
+Cohesion: 0.09
+Nodes (6): ProjectReportController, Project, AdminRoleCrudTest, GlobalSearchTest, createTestProjectForValidation(), SystemE2ESuiteTest
 
-### Community 314 - "Controller"
-Cohesion: 0.06
-Nodes (17): AuthController, BookingReceiptController, CashflowVerificationController, Controller, DailyActivityReportPdfController, DocumentVerificationController, ExternalProjectReportController, FieldExpensesReportController (+9 more)
+### Community 314 - "Illuminate\Http\Request"
+Cohesion: 0.26
+Nodes (5): AuthController, EnsureUserIsActive, Closure, Illuminate\Http\Request, Symfony\Component\HttpFoundation\Response
 
-### Community 319 - "standing-instructions/partials/modal-form.blade.php"
+### Community 319 - "offer-letters/partials/modal-form.blade.php"
 Cohesion: 0.33
 Nodes (5): addItem, addUnitAsItem, removeItem({{ $index }}), closeModal, syncSignerFromLogin
 
 ### Community 320 - "InstallmentPayment"
-Cohesion: 0.13
-Nodes (12): ConvertInstallmentToCashAction, DeleteInstallmentSchemeAction, calculateMonthlyInstallment(), deleteInstallmentPayment(), deleteInstallmentScheme(), editInstallmentPayment(), openConvertToCashModal(), openInstallmentPaymentModal() (+4 more)
+Cohesion: 0.15
+Nodes (10): calculateMonthlyInstallment(), deleteInstallmentPayment(), deleteInstallmentScheme(), editInstallmentPayment(), openConvertToCashModal(), openInstallmentPaymentModal(), openSetupInstallmentModal(), saveConvertToCash() (+2 more)
+
+### Community 322 - "Controller"
+Cohesion: 0.29
+Nodes (3): Controller, DocumentVerificationController, ExternalProjectReportController
+
+### Community 323 - "Livewire\WithPagination"
+Cohesion: 0.22
+Nodes (3): applyDatePeriodFilter(), Illuminate\Database\Eloquent\Builder, Livewire\WithPagination
+
+### Community 329 - "offer-letters/index.blade.php"
+Cohesion: 0.29
+Nodes (6): duplicateOffer({{ $offer->id }}), editOffer({{ $offer->id }}), livewire.offer-letters.partials.modal-form, openCreateModal, openPdfPreview(, resetFilters
 
 ### Community 330 - "keywords"
 Cohesion: 0.67
@@ -582,6 +575,10 @@ Nodes (3): keywords, framework, laravel
 ### Community 332 - "UNIVERSAL AI CODING AGENT DIRECTIVES"
 Cohesion: 0.33
 Nodes (5): 1. Core Engineering Standards, 2. Architecture & Separation of Concerns (SoC), 3. Error Handling & Resilience, 4. Code Generation & Refactoring Guardrails, UNIVERSAL AI CODING AGENT DIRECTIVES
+
+### Community 336 - "WorkerAssignment"
+Cohesion: 0.10
+Nodes (7): Index, deleteWorkerAssignment(), editWorkerAssignment(), openWorkerModal(), saveWorkerAssignment(), WorkerAssignment, PengawasManagementTest
 
 ### Community 340 - "external-projects/show.blade.php"
 Cohesion: 0.22
@@ -592,40 +589,44 @@ Cohesion: 0.50
 Nodes (3): openCreateDebtModal, openPayDebtModal({{ $d->id }}), openViewerModal(
 
 ### Community 343 - "User.php"
-Cohesion: 0.11
-Nodes (5): Illuminate\Foundation\Testing\RefreshDatabase, Illuminate\Foundation\Testing\TestCase, ActivityLogsTabSwitchingTest, OfficialDocumentSearchFilterTest, TestCase
+Cohesion: 0.10
+Nodes (6): ActivityLog, Illuminate\Foundation\Testing\RefreshDatabase, Illuminate\Foundation\Testing\TestCase, ActivityLogsTabSwitchingTest, OfficialDocumentSearchFilterTest, TestCase
+
+### Community 344 - "post-create-project-cmd"
+Cohesion: 0.50
+Nodes (4): post-create-project-cmd, @php artisan key:generate --ansi, @php artisan migrate --graceful --ansi, @php -r \"file_exists('database/database.sqlite') || touch('database/database.sqlite');\
+
+### Community 347 - "Livewire\Component"
+Cohesion: 0.18
+Nodes (3): Index, Index, Livewire\Component
 
 ### Community 349 - "external-projects/index.blade.php"
 Cohesion: 0.40
 Nodes (4): openModal({{ $proj->id }}), closeModal, openModal, openViewerModal(
 
 ### Community 356 - "static"
-Cohesion: 0.16
+Cohesion: 0.14
 Nodes (3): UserFactory, Illuminate\Database\Eloquent\Factories\Factory, static
-
-### Community 357 - "ImageCompressor"
-Cohesion: 0.22
-Nodes (5): RecordInstallmentPaymentAction, RecordLandPaymentAction, saveMaterialPurchase(), savePayrollPayment(), ImageCompressor
 
 ## Knowledge Gaps
 - **485 isolated node(s):** `$schema`, `name`, `type`, `description`, `laravel` (+480 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **117 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **118 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `User` connect `User` to `Illuminate\Database\Eloquent\Relations\BelongsTo`, `Index`, `CashflowSeparationAndExportTest`, `Project.php`, `DailyActivityReport`, `Booking`, `Index`, `Worker.php`, `ActivityLogger`, `CashflowTransaction`, `Index`, `ActivityLog`, `OfficialDocument`, `WeeklyMaterialPurchase`, `PaymentReceiptController`, `Index`, `Unit`, `Project`, `ActivityLogsNotificationTabTest`, `Controller`, `AllPagesTest`, `InactiveAccountLoginTest`, `EmployeePayrollPayment`, `UniqueUnitCodeTest`, `AdminRoleCrudTest`, `AuditAllButtonsTest`, `User.php`, `UnitDetailResponsivenessAndRoleTest`, `ActivityLogTest`, `UnitInstallment`, `Index`, `BulkMaterialPurchaseTest`, `ExternalProject`, `UnitCommissionPayment`, `CompanyDebt`, `GlobalSearchTest`, `WorkerAssignment`, `ContractorAndInstallmentCancellationTest`, `ActivityLogger.php`?**
-  _High betweenness centrality (0.062) - this node is a cross-community bridge._
-- **Why does `Unit` connect `Unit` to `Illuminate\Database\Eloquent\Relations\BelongsTo`, `Index`, `Index`, `Project.php`, `Show`, `DailyActivityReport`, `CashflowSeparationAndExportTest`, `Booking`, `Index`, `Index`, `Worker.php`, `ActivityLogger`, `CashflowTransaction`, `Index`, `OfficialDocument`, `WeeklyMaterialPurchase`, `LegacySale`, `ProjectPayment`, `Index`, `Index`, `Project`, `Worker`, `Controller`, `InstallmentPayment`, `EmployeeSalary`, `.exportPdf`, `AllPagesTest`, `UniqueUnitCodeTest`, `ProjectReportController`, `User`, `AdminRoleCrudTest`, `Show`, `UnitDetailResponsivenessAndRoleTest`, `WorkerUnitPayroll`, `UnitInstallment`, `BulkMaterialPurchaseTest`, `ImageCompressor`, `CompanyDebt`, `GlobalSearchTest`, `WorkerAssignment`, `ContractorAndInstallmentCancellationTest`?**
-  _High betweenness centrality (0.048) - this node is a cross-community bridge._
-- **Why does `ActivityLogger` connect `ActivityLogger` to `DailyActivityReport`, `Booking`, `Index`, `CashflowTransaction`, `Index`, `Index`, `ActivityLog`, `OfficialDocument`, `WeeklyMaterialPurchase`, `ProjectPayment`, `PaymentReceiptController`, `InstallmentInvoiceController`, `Index`, `Index`, `Unit`, `ActivityLogsNotificationTabTest`, `Show`, `Controller`, `InstallmentPayment`, `EmployeeSalary`, `.exportPdf`, `Show`, `ActivityLogTest`, `ManualInvoiceController`, `HasUnitMaterials.php`, `WorkerUnitPayroll`, `UnitInstallment`, `ExternalProject`, `ImageCompressor`, `UnitCommissionPayment`, `ActivityLogger.php`, `Index`?**
+- **Why does `User` connect `User` to `Illuminate\Database\Eloquent\Factories\HasFactory`, `Index`, `Index`, `Project.php`, `Index`, `CompanyReceivable`, `Worker.php`, `PriceProposal`, `CashflowTransaction`, `OfficialDocument`, `PaymentReceiptController`, `HasUnitProposalsAndSpp.php`, `AdminPriceRestrictionsAndUnitExpensesTest`, `Project`, `Unit`, `Index`, `Illuminate\Http\Request`, `InstallmentPayment`, `Livewire\WithPagination`, `AllPagesTest`, `InactiveAccountLoginTest`, `.isAdmin`, `WorkerAssignment`, `BookingRejectionAndHppVisibilityTest`, `AuditAllButtonsTest`, `User.php`, `Livewire\Component`, `Index`, `ExternalProject`, `.run`, `UniqueUnitCodeTest`, `.exportPdf`, `ActivityLogsNotificationTabTest`, `Index`?**
+  _High betweenness centrality (0.057) - this node is a cross-community bridge._
+- **Why does `Unit` connect `Unit` to `Illuminate\Database\Eloquent\Factories\HasFactory`, `Index`, `Index`, `Index`, `Project.php`, `Show`, `Index`, `CompanyReceivable`, `Booking`, `Index`, `Worker.php`, `PriceProposal`, `CashflowTransaction`, `Index`, `Worker`, `Illuminate\Database\Eloquent\Relations\BelongsTo`, `LegacySale`, `Index`, `Index`, `HasUnitProposalsAndSpp.php`, `AdminPriceRestrictionsAndUnitExpensesTest`, `Project`, `InstallmentPayment`, `WorkerSalaryPayment`, `AllPagesTest`, `.isAdmin`, `User`, `WorkerAssignment`, `BookingRejectionAndHppVisibilityTest`, `Show`, `.exportPdf`, `ActivityLogger`, `WorkerUnitPayroll`, `UnitInstallment`, `.run`, `UniqueUnitCodeTest`, `.render`, `ActivityLogsNotificationTabTest`?**
+  _High betweenness centrality (0.042) - this node is a cross-community bridge._
+- **Why does `CashflowTransaction` connect `CashflowTransaction` to `CashflowTransaction.php`, `Illuminate\Database\Eloquent\Factories\HasFactory`, `Index`, `Project.php`, `Show`, `CompanyReceivable`, `Booking`, `UnitCommission`, `Index`, `Index`, `Worker`, `Illuminate\Database\Eloquent\Relations\BelongsTo`, `PaymentReceiptController`, `Unit`, `Project`, `Index`, `InstallmentPayment`, `WorkerSalaryPayment`, `Livewire\WithPagination`, `User`, `OrphanCashflowAuditor.php`, `ActivityLogger`, `WorkerUnitPayroll`, `HasUnitMaterials.php`, `UnitInstallment`, `ExternalProject`, `.run`, `CompanyDebt`?**
   _High betweenness centrality (0.025) - this node is a cross-community bridge._
-- **Are the 102 inferred relationships involving `Unit` (e.g. with `.execute()` and `.exportExcel()`) actually correct?**
-  _`Unit` has 102 INFERRED edges - model-reasoned connections that need verification._
+- **Are the 103 inferred relationships involving `Unit` (e.g. with `.execute()` and `.exportExcel()`) actually correct?**
+  _`Unit` has 103 INFERRED edges - model-reasoned connections that need verification._
 - **Are the 75 inferred relationships involving `User` (e.g. with `.login()` and `.switchRole()`) actually correct?**
   _`User` has 75 INFERRED edges - model-reasoned connections that need verification._
-- **Are the 61 inferred relationships involving `Project` (e.g. with `.execute()` and `.exportPdf()`) actually correct?**
-  _`Project` has 61 INFERRED edges - model-reasoned connections that need verification._
+- **Are the 62 inferred relationships involving `Project` (e.g. with `.execute()` and `.exportPdf()`) actually correct?**
+  _`Project` has 62 INFERRED edges - model-reasoned connections that need verification._
 - **Are the 83 inferred relationships involving `ActivityLogger` (e.g. with `.execute()` and `.execute()`) actually correct?**
   _`ActivityLogger` has 83 INFERRED edges - model-reasoned connections that need verification._

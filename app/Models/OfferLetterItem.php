@@ -6,28 +6,28 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class StandingInstructionItem extends Model
+class OfferLetterItem extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'standing_instruction_id',
+        'offer_letter_id',
         'unit_id',
         'sort_order',
-        'consumer_name',
-        'block_number',
-        'shm_imb_number',
-        'transfer_amount',
+        'description',
+        'specification',
+        'price',
+        'unit_label',
     ];
 
     protected $casts = [
         'sort_order' => 'integer',
-        'transfer_amount' => 'decimal:2',
+        'price' => 'decimal:2',
     ];
 
-    public function standingInstruction(): BelongsTo
+    public function offerLetter(): BelongsTo
     {
-        return $this->belongsTo(StandingInstruction::class);
+        return $this->belongsTo(OfferLetter::class);
     }
 
     public function unit(): BelongsTo
