@@ -48,6 +48,9 @@ Route::get('/verify-project-land-payments/{id}', [\App\Http\Controllers\ProjectR
 Route::get('/verify-project-sales-profit/{id}', [\App\Http\Controllers\ProjectReportController::class, 'verifySalesProfit'])->name('verify.project-sales-profit');
 Route::get('/verify-spjb/{id}', [DocumentPdfController::class, 'verifySpjb'])->name('verify.spjb');
 Route::get('/verify-worker-spk/{id}', [\App\Http\Controllers\WorkerSpkController::class, 'verify'])->name('verify.worker-spk');
+Route::get('/verify-standing-instruction/{uuid}', [\App\Http\Controllers\StandingInstructionPdfController::class, 'verify'])->name('verify.standing-instruction');
+Route::get('/verify-employee-salary/{uuid}', [\App\Http\Controllers\EmployeeSalarySlipController::class, 'verify'])->name('verify.employee-salary');
+Route::get('/verify-payment-receipt/{type}/{id}', [\App\Http\Controllers\PaymentReceiptController::class, 'verify'])->name('verify.payment-receipt');
 
 // Authenticated Routes
 Route::middleware(['auth', \App\Http\Middleware\EnsureUserIsActive::class])->group(function () {
@@ -91,9 +94,12 @@ Route::middleware(['auth', \App\Http\Middleware\EnsureUserIsActive::class])->gro
     Route::get('/documents', DocumentsIndex::class)->name('documents.index');
     Route::get('/documents/{id}/pdf', [DocumentPdfController::class, 'streamPdf'])->name('documents.stream');
     Route::get('/documents/{id}/spjb-pdf', [DocumentPdfController::class, 'streamSpjbPdf'])->name('documents.spjb-pdf');
+    Route::get('/standing-instructions', \App\Livewire\StandingInstructions\Index::class)->name('standing-instructions.index');
+    Route::get('/standing-instructions/{uuid}/pdf', [\App\Http\Controllers\StandingInstructionPdfController::class, 'streamPdf'])->name('standing-instructions.pdf');
 
     // Keuangan & Pembayaran
     Route::get('/installments', InstallmentsIndex::class)->name('installments.index');
+    Route::get('/land-payments', InstallmentsIndex::class)->name('land-payments.index');
     Route::get('/installments/{id}/statement-pdf', [\App\Http\Controllers\InstallmentInvoiceController::class, 'streamStatementPdf'])->name('installments.unit-statement-pdf');
     Route::get('/installments/unpaid-pdf', [\App\Http\Controllers\UnpaidInstallmentReportController::class, 'exportPdf'])->name('installments.unpaid-pdf');
     Route::get('/verify-unpaid-installments', [\App\Http\Controllers\UnpaidInstallmentReportController::class, 'verify'])->name('verify.unpaid-installments');
@@ -103,6 +109,15 @@ Route::middleware(['auth', \App\Http\Middleware\EnsureUserIsActive::class])->gro
     Route::get('/payables', \App\Livewire\Payables\Index::class)->name('payables.index');
     Route::get('/manual-invoices', \App\Livewire\ManualInvoices\Index::class)->name('manual-invoices.index');
     Route::get('/manual-invoices/{uuid}/pdf', [\App\Http\Controllers\ManualInvoiceController::class, 'streamPdf'])->name('manual-invoices.pdf');
+
+    // Resi Pembayaran PDF Terpadu (Komisi, Utang, Kasbon, Proyek Luar, Arus Kas)
+    Route::get('/receipts/commission-payment/{id}/pdf', [\App\Http\Controllers\PaymentReceiptController::class, 'streamCommissionPayment'])->name('receipts.commission-payment');
+    Route::get('/receipts/company-debt-payment/{id}/pdf', [\App\Http\Controllers\PaymentReceiptController::class, 'streamCompanyDebtPayment'])->name('receipts.company-debt-payment');
+    Route::get('/receipts/company-receivable/{id}/pdf', [\App\Http\Controllers\PaymentReceiptController::class, 'streamCompanyReceivable'])->name('receipts.company-receivable');
+    Route::get('/receipts/receivable-payment/{id}/pdf', [\App\Http\Controllers\PaymentReceiptController::class, 'streamReceivablePayment'])->name('receipts.receivable-payment');
+    Route::get('/receipts/external-wage/{id}/pdf', [\App\Http\Controllers\PaymentReceiptController::class, 'streamExternalWage'])->name('receipts.external-wage');
+    Route::get('/receipts/external-material/{id}/pdf', [\App\Http\Controllers\PaymentReceiptController::class, 'streamExternalMaterial'])->name('receipts.external-material');
+    Route::get('/receipts/cashflow/{id}/pdf', [\App\Http\Controllers\PaymentReceiptController::class, 'streamCashflow'])->name('receipts.cashflow');
 
     // Penggajian Karyawan (Founder Only)
     Route::get('/employee-salaries', \App\Livewire\EmployeeSalaries\Index::class)->name('employee-salaries.index');

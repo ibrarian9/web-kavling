@@ -30,22 +30,91 @@
 <div x-data="{ 
          open: false, 
          isDropup: {{ $dropup ? 'true' : 'false' }},
+         menuTop: '0px',
+         menuLeft: '0px',
+         scrollHandler: null,
+         findContainingBlock(el) {
+             let parent = el.parentElement;
+             while (parent && parent !== document.body && parent !== document.documentElement) {
+                 const style = window.getComputedStyle(parent);
+                 if (
+                     style.transform !== 'none' ||
+                     style.perspective !== 'none' ||
+                     style.filter !== 'none' ||
+                     (style.backdropFilter && style.backdropFilter !== 'none') ||
+                     (style.webkitBackdropFilter && style.webkitBackdropFilter !== 'none') ||
+                     style.contain === 'layout' ||
+                     style.contain === 'paint' ||
+                     style.contain === 'strict'
+                 ) {
+                     return parent;
+                 }
+                 parent = parent.parentElement;
+             }
+             return null;
+         },
+         positionMenu() {
+             const trigger = this.$refs.trigger;
+             const menu = this.$refs.menu;
+             if (!trigger || !menu) return;
+
+             const rect = trigger.getBoundingClientRect();
+             const menuHeight = menu.offsetHeight || 180;
+             const menuWidth = menu.offsetWidth || 208;
+             const gap = 6;
+             const margin = 8;
+
+             const spaceBelow = window.innerHeight - rect.bottom;
+             const spaceAbove = rect.top;
+             const forceDropup = {{ $dropup ? 'true' : 'false' }};
+             this.isDropup = forceDropup || (spaceBelow < menuHeight + margin && spaceAbove > spaceBelow);
+
+             let top = this.isDropup
+                 ? Math.max(margin, rect.top - menuHeight - gap)
+                 : Math.min(window.innerHeight - menuHeight - margin, rect.bottom + gap);
+
+             let left = '{{ $align }}' === 'left'
+                 ? rect.left
+                 : rect.right - menuWidth;
+
+             left = Math.max(margin, Math.min(left, window.innerWidth - menuWidth - margin));
+
+             const cb = this.findContainingBlock(menu);
+             if (cb) {
+                 const cbRect = cb.getBoundingClientRect();
+                 top -= cbRect.top;
+                 left -= cbRect.left;
+             }
+
+             this.menuTop = `${Math.round(top)}px`;
+             this.menuLeft = `${Math.round(left)}px`;
+         },
+         init() {
+             this.scrollHandler = (e) => {
+                 if (!this.open) return;
+                 if (this.$refs.menu && this.$refs.menu.contains(e.target)) return;
+                 this.open = false;
+             };
+             window.addEventListener('scroll', this.scrollHandler, true);
+         },
+         destroy() {
+             if (this.scrollHandler) {
+                 window.removeEventListener('scroll', this.scrollHandler, true);
+             }
+         },
          toggle() {
              this.open = !this.open;
-             if (this.open && !{{ $dropup ? 'true' : 'false' }}) {
-                 this.$nextTick(() => {
-                     let rect = this.$el.getBoundingClientRect();
-                     let menuHeight = 160;
-                     let spaceBelow = window.innerHeight - rect.bottom;
-                     this.isDropup = spaceBelow < menuHeight && rect.top > menuHeight;
-                 });
+             if (this.open) {
+                 this.$nextTick(() => this.positionMenu());
              }
          }
      }" 
      @click.outside="open = false" 
      @keydown.escape.window="open = false" 
+     @resize.window="open = false"
      class="relative inline-block text-left shrink-0">
-    <button @click="toggle()" 
+    <button x-ref="trigger"
+            @click="toggle()" 
             type="button" 
             title="{{ $title }}"
             {{ $attributes->merge(['class' => "inline-flex items-center transition-all duration-150 active:scale-[0.97] focus:outline-none whitespace-nowrap shrink-0 {$sizeClasses} {$variantClasses}"]) }}>
@@ -64,16 +133,19 @@
         @endif
     </button>
 
-    <div x-show="open" 
+    <div x-ref="menu"
+         x-show="open" 
          x-cloak
+         @click="open = false"
          x-transition:enter="transition ease-out duration-100"
          x-transition:enter-start="transform opacity-0 scale-95"
          x-transition:enter-end="transform opacity-100 scale-100"
          x-transition:leave="transition ease-in duration-75"
          x-transition:leave-start="transform opacity-100 scale-100"
          x-transition:leave-end="transform opacity-0 scale-95"
-         class="absolute {{ $align === 'left' ? 'left-0' : 'right-0' }} {{ $width }} rounded-2xl bg-white shadow-xl border border-slate-200/90 py-1.5 z-50 divide-y divide-slate-100 text-xs font-semibold"
-         :class="isDropup ? 'bottom-full mb-1.5 origin-bottom-right' : 'top-full mt-1.5 origin-top-right'"
+         :style="{ top: menuTop, left: menuLeft }"
+         class="fixed {{ $width }} rounded-2xl bg-white shadow-xl border border-slate-200/90 py-1.5 z-[9999] divide-y divide-slate-100 text-xs font-semibold"
+         :class="isDropup ? 'origin-bottom-right' : 'origin-top-right'"
          style="display: none;">
         {{ $slot }}
     </div>

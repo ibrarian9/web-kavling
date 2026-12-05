@@ -107,7 +107,10 @@
             @endif
 
             <!-- Modal Footer -->
-            <div class="flex items-center justify-end pt-3 border-t border-slate-100 shrink-0">
+            <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 shrink-0">
+                <x-button variant="pdf" size="sm" icon="pdf" wire:click="openPdfModal('{{ route('receipts.cashflow', $selectedTransaction->id) }}', 'Bukti Kas {{ $selectedTransaction->type === 'masuk' ? 'Masuk' : 'Keluar' }} #TRX-{{ $selectedTransaction->id }}')">
+                    Cetak Bukti Kas (PDF)
+                </x-button>
                 <x-button variant="outline" size="sm" wire:click="closeDetailModal">Tutup Detail</x-button>
             </div>
         </div>

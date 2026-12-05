@@ -6,7 +6,7 @@
     <style>
         @page {
             size: A4 portrait;
-            margin: 25mm 20mm 20mm 20mm;
+            margin: 16mm 18mm 14mm 18mm;
         }
 
         body {
@@ -121,18 +121,50 @@
 
         .signature-table {
             width: 100%;
-            margin-top: 30px;
+            margin-top: 20px;
+            page-break-inside: avoid;
         }
 
         .signature-table td {
-            width: 50%;
+            width: 36%;
             text-align: center;
             vertical-align: top;
-            font-size: 10pt;
+            font-size: 9.5pt;
+        }
+
+        .signature-table td.qr-col {
+            width: 28%;
+            vertical-align: middle;
         }
 
         .signature-space {
-            height: 65px;
+            height: 56px;
+        }
+
+        .terbilang-box {
+            background-color: #f0fdf4;
+            border: 1px dashed #059669;
+            border-radius: 5px;
+            padding: 7px 12px;
+            font-size: 9.5pt;
+            font-style: italic;
+            color: #065f46;
+            margin-bottom: 14px;
+        }
+
+        .qr-card {
+            display: inline-block;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 5px 7px;
+            text-align: center;
+        }
+
+        .qr-img {
+            width: 68px;
+            height: 68px;
+            display: block;
+            margin: 0 auto;
         }
     </style>
 </head>
@@ -217,6 +249,12 @@
         </tbody>
     </table>
 
+    @if(!empty($terbilang))
+        <div class="terbilang-box">
+            <strong>Terbilang:</strong> {{ $terbilang }}
+        </div>
+    @endif
+
     @if($payment->notes)
         <div class="notes-box">
             <strong>Catatan Penggajian:</strong> {{ $payment->notes }}
@@ -230,11 +268,20 @@
                 <div class="signature-space"></div>
                 <div><strong>({{ $salary->employee_name }})</strong></div>
             </td>
+            <td class="qr-col">
+                @if(!empty($qrCodeUrl))
+                    <div class="qr-card">
+                        <img src="{{ $qrCodeUrl }}" class="qr-img" alt="QR Verifikasi Slip Gaji">
+                        <div style="font-size: 7pt; font-weight: bold; color: #0f172a; margin-top: 3px;">Scan QR Cek Keabsahan</div>
+                        <div style="font-size: 6.5pt; font-weight: bold; color: #047857;">Slip Terverifikasi Sah</div>
+                    </div>
+                @endif
+            </td>
             <td>
                 <div>Pekanbaru, {{ format_id_full_date($payment->payment_date) }}</div>
-                <div>Pemberi Gaji (Founder / Direktur Utama),</div>
+                <div>Pemberi Gaji (Manajemen),</div>
                 <div class="signature-space"></div>
-                <div><strong>(Founder PT. Atlantik Perkasa Abadi)</strong></div>
+                <div><strong>({{ $payment->creator?->name ?? 'Manajemen PT. Atlantik Perkasa Abadi' }})</strong></div>
             </td>
         </tr>
     </table>

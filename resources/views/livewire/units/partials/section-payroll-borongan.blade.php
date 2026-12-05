@@ -88,6 +88,27 @@
                             <div class="bg-gradient-to-r from-emerald-500 to-teal-500 h-1.5 rounded-full transition-all duration-300" style="width: {{ $up->progress_percentage }}%"></div>
                         </div>
                     </div>
+
+                    <!-- Riwayat Pembayaran Kontrak & Cetak Resi PDF Langsung -->
+                    @if($up->payments && $up->payments->isNotEmpty() && !auth()->user()->isMarketing())
+                        <div class="pt-2 border-t border-slate-100 space-y-1.5">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                                Riwayat Pembayaran ({{ $up->payments->count() }}x):
+                            </span>
+                            @foreach($up->payments->sortByDesc('payment_date')->sortByDesc('id') as $sp)
+                                <div class="flex items-center justify-between gap-2 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-100 text-[11px]">
+                                    <div class="min-w-0 truncate">
+                                        <span class="font-mono font-bold text-slate-700">{{ format_id_date($sp->payment_date) }}</span>
+                                        <span class="text-slate-400 mx-1">&bull;</span>
+                                        <span class="font-mono font-extrabold text-emerald-700">Rp {{ number_format($sp->amount_paid, 0, ',', '.') }}</span>
+                                    </div>
+                                    <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('payroll.receipt', $sp->uuid) }}', 'Resi Upah Tukang - {{ addslashes($up->worker->name) }}')" title="Cetak Resi Pembayaran Gaji PDF">
+                                        <span>Resi PDF</span>
+                                    </x-button>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
 
                 <!-- Footer Action Bar -->

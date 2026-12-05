@@ -66,9 +66,9 @@
                   this.openSections['property'] = true;
               } else if (path.includes('/workers') || path.includes('/field-expenses')) {
                   this.openSections['field'] = true;
-              } else if (path.includes('/daily-activity-reports') || path.includes('/proposals') || path.includes('/documents')) {
+              } else if (path.includes('/daily-activity-reports') || path.includes('/proposals') || path.includes('/documents') || path.includes('/standing-instructions')) {
                   this.openSections['sales'] = true;
-              } else if (path.includes('/bookings') || path.includes('/installments') || path.includes('/cashflow') || path.includes('/payables') || path.includes('/manual-invoices') || path.includes('/employee-salaries')) {
+              } else if (path.includes('/bookings') || path.includes('/installments') || path.includes('/land-payments') || path.includes('/cashflow') || path.includes('/payables') || path.includes('/manual-invoices') || path.includes('/employee-salaries')) {
                   this.openSections['finance'] = true;
               } else if (path.includes('/profile') || path.includes('/users') || path.includes('/activity-logs')) {
                   this.openSections['admin'] = true;

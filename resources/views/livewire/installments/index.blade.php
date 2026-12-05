@@ -4,14 +4,19 @@
     <div class="card-clean p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
             <h2 class="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                <span>Cicilan & Piutang</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-extrabold border border-purple-200">Keuangan Proyek</span>
+                @if($standaloneLandMode)
+                    <span>Pembayaran Lahan Proyek</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold border border-emerald-200">Cicilan Tanah Perumahan</span>
+                @else
+                    <span>Cicilan & Piutang</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-extrabold border border-purple-200">Keuangan Proyek</span>
+                @endif
             </h2>
             <p class="text-slate-500 text-xs mt-0.5">
                 @if($activeTab === 'unit_installments')
                     Pantau persentase pelunasan piutang pembeli, skema kredit berkala, dan histori setoran konsumen.
                 @else
-                    Kelola skema termin pembayaran pembelian tanah ke pemilik lahan dan riwayat pengeluaran kas lahan.
+                    Kelola skema termin pembayaran cicilan pembelian tanah perumahan ke pemilik lahan dan riwayat resi kas lahan.
                 @endif
             </p>
         </div>
@@ -42,36 +47,38 @@
         </div>
     </div>
 
-    <!-- Navigation Tabs Bar (Pill Design) -->
-    <div class="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto custom-scrollbar">
-        <!-- Tab 1: Cicilan Pembeli Unit -->
-        <button type="button" 
-                wire:click="setTab('unit_installments')" 
-                class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition-all shrink-0 {{ $activeTab === 'unit_installments' ? 'bg-slate-900 text-white shadow-md shadow-slate-900/20 ring-2 ring-slate-900/10' : 'bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200/80' }}">
-            <svg class="w-4 h-4 {{ $activeTab === 'unit_installments' ? 'text-emerald-400' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-            <span>Cicilan & Piutang Pembeli</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $activeTab === 'unit_installments' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
-                {{ $installments->total() }}
-            </span>
-        </button>
-
-        {{-- Tab 2: Pembayaran Lahan Proyek (Founder, Admin, Supervisor, & Finance) --}}
-        @if(auth()->user()->canViewLandPrices())
+    <!-- Navigation Tabs Bar (Only shown on combined /installments route, hidden in standalone /land-payments menu) -->
+    @if(!$standaloneLandMode)
+        <div class="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto custom-scrollbar">
+            <!-- Tab 1: Cicilan Pembeli Unit -->
             <button type="button" 
-                    wire:click="setTab('land_payments')" 
-                    class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition-all shrink-0 {{ $activeTab === 'land_payments' ? 'bg-slate-900 text-white shadow-md shadow-slate-900/20 ring-2 ring-slate-900/10' : 'bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200/80' }}">
-                <svg class="w-4 h-4 {{ $activeTab === 'land_payments' ? 'text-emerald-400' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5m0 0h5m-5 0v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                    wire:click="setTab('unit_installments')" 
+                    class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition-all shrink-0 {{ $activeTab === 'unit_installments' ? 'bg-slate-900 text-white shadow-md shadow-slate-900/20 ring-2 ring-slate-900/10' : 'bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200/80' }}">
+                <svg class="w-4 h-4 {{ $activeTab === 'unit_installments' ? 'text-emerald-400' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                 </svg>
-                <span>Pembayaran Lahan Proyek</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $activeTab === 'land_payments' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
-                    {{ $totalLandTransactions }} Transaksi
+                <span>Cicilan & Piutang Pembeli</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $activeTab === 'unit_installments' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
+                    {{ $installments->total() }}
                 </span>
             </button>
-        @endif
-    </div>
+
+            {{-- Tab 2: Pembayaran Lahan Proyek (Founder, Admin, Supervisor, & Finance) --}}
+            @if(auth()->user()->canViewLandPrices())
+                <button type="button" 
+                        wire:click="setTab('land_payments')" 
+                        class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition-all shrink-0 {{ $activeTab === 'land_payments' ? 'bg-slate-900 text-white shadow-md shadow-slate-900/20 ring-2 ring-slate-900/10' : 'bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200/80' }}">
+                    <svg class="w-4 h-4 {{ $activeTab === 'land_payments' ? 'text-emerald-400' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5m0 0h5m-5 0v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                    </svg>
+                    <span>Pembayaran Lahan Proyek</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $activeTab === 'land_payments' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
+                        {{ $totalLandTransactions }} Transaksi
+                    </span>
+                </button>
+            @endif
+        </div>
+    @endif
 
     <!-- Active Tab Content -->
     @if($activeTab === 'unit_installments')

@@ -233,6 +233,10 @@
 
                             <td data-card-action class="p-3.5 text-center whitespace-nowrap">
                                 <div class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                                    <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('receipts.external-material', $mat->id) }}', 'Nota Belanja Proyek Luar - {{ addslashes($mat->item_name) }}')" title="Cetak Nota Belanja PDF">
+                                        PDF
+                                    </x-button>
+
                                     <x-button variant="edit" size="xs" wire:click="openMaterialModal({{ $mat->id }})">
                                         Edit
                                     </x-button>
@@ -332,6 +336,10 @@
 
                             <td data-card-action class="p-3.5 text-center whitespace-nowrap">
                                 <div class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                                    <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('receipts.external-wage', $w->id) }}', 'Resi Upah Tukang - {{ addslashes($w->worker_name) }}')" title="Cetak Resi Upah Tukang PDF">
+                                        PDF
+                                    </x-button>
+
                                     <x-button variant="edit" size="xs" wire:click="openWageModal({{ $w->id }})">
                                         Edit
                                     </x-button>

@@ -97,7 +97,14 @@
                         <x-status-badge :status="$d->status" />
                     </td>
                     <td data-card-action class="p-3 text-center">
+                        @php $latestDebtPay = $d->payments->sortByDesc('id')->first(); @endphp
                         <div class="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            @if($latestDebtPay)
+                                <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('receipts.company-debt-payment', $latestDebtPay->id) }}', 'Resi Pembayaran Utang - {{ addslashes($d->creditor_name) }}')" title="Cetak Resi Pembayaran Utang Terakhir">
+                                    <span>Resi PDF</span>
+                                </x-button>
+                            @endif
+
                             @if($sisaDebt > 0)
                                 @if(auth()->user()->isFounder() || auth()->user()->isFinance())
                                     <x-button variant="payment" size="xs" wire:click="openPayDebtModal({{ $d->id }})">

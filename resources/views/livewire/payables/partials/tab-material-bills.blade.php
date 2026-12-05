@@ -36,6 +36,10 @@
                     </td>
                     <td data-card-action class="p-3 text-center">
                         <div class="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('material-purchases.receipt', $m->id) }}', 'Resi Material - {{ addslashes($m->item_name) }}')" title="Cetak Resi / Nota Belanja PDF">
+                                <span>PDF</span>
+                            </x-button>
+
                             @if($m->payment_status !== 'lunas')
                                 @if(auth()->user()->isFounder() || auth()->user()->isFinance())
                                     <x-button variant="payment" size="xs" wire:click="openSettleModal({{ $m->id }})">

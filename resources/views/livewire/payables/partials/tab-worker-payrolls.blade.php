@@ -29,7 +29,14 @@
                     <td data-label="Sudah Dibayar" class="p-3 font-mono font-bold text-emerald-600">Rp {{ number_format($w->paid_amount, 0, ',', '.') }}</td>
                     <td data-label="Sisa Terutang" class="p-3 font-mono font-bold text-rose-700 text-sm">Rp {{ number_format($sisaUpah, 0, ',', '.') }}</td>
                     <td data-card-action class="p-3 text-center">
+                        @php $latestWorkerPay = $w->salaryPayments->sortByDesc('id')->first(); @endphp
                         <div class="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            @if($latestWorkerPay)
+                                <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('payroll.receipt', $latestWorkerPay->uuid) }}', 'Resi Upah Tukang - {{ addslashes($w->worker->name ?? 'Pekerja') }}')" title="Cetak Resi Pembayaran Upah Terakhir">
+                                    <span>Resi PDF</span>
+                                </x-button>
+                            @endif
+
                             @if($sisaUpah > 0)
                                 @if(auth()->user()->isFounder() || auth()->user()->isFinance())
                                     <x-button variant="payment" size="xs" wire:click="openWorkerPaymentModal({{ $w->id }})">

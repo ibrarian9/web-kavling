@@ -409,6 +409,10 @@
 
                         <!-- Action Buttons -->
                         <div class="flex items-center gap-1.5 shrink-0">
+                            <x-button variant="pdf" size="xs" icon="pdf" wire:click="openPdfModal('{{ route('receipts.cashflow', $trx->id) }}', 'Bukti Kas {{ $trx->type === 'masuk' ? 'Masuk' : 'Keluar' }} #TRX-{{ $trx->id }}')" title="Cetak Bukti Kas PDF">
+                                PDF
+                            </x-button>
+
                             @if ($trx->receipt_photo_url)
                                 <x-button variant="amber" size="xs" wire:click="openImageModal('{{ $trx->receipt_photo_url }}', 'Foto Struk Resi Kas - {{ $trx->description }}')" title="Foto Struk Resi">
                                     Struk
@@ -516,6 +520,10 @@
                         <!-- Aksi -->
                         <td class="p-3.5 text-center whitespace-nowrap">
                             <div class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                                <x-button variant="pdf" size="xs" icon="pdf" wire:click="openPdfModal('{{ route('receipts.cashflow', $trx->id) }}', 'Bukti Kas {{ $trx->type === 'masuk' ? 'Masuk' : 'Keluar' }} #TRX-{{ $trx->id }}')" title="Cetak Bukti Kas PDF">
+                                    PDF
+                                </x-button>
+
                                 <x-button variant="outline" size="xs" wire:click="openDetailModal({{ $trx->id }})" title="Audit Trail Detail Transaksi">
                                     Detail
                                 </x-button>

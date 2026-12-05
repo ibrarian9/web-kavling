@@ -12,7 +12,7 @@
         </div>
 
         <!-- Unified Table of Settled History with CSS Table-to-Card Transformation -->
-        <x-table :headers="['Tgl Lunas / Setoran', 'Kategori Navigasi', 'Rincian / Penjual / Supplier / Pekerja', 'Proyek & Unit / Metode', 'Nominal Terbayar', 'Status']" loadingTarget="setTab, search, his_page">
+        <x-table :headers="['Tgl Lunas / Setoran', 'Kategori Navigasi', 'Rincian / Penjual / Supplier / Pekerja', 'Proyek & Unit / Metode', 'Nominal Terbayar', 'Status', ['label' => 'Resi PDF', 'class' => 'p-3 text-center']]" loadingTarget="setTab, search, his_page">
             @forelse($settledHistory as $sh)
                 <tr class="hover:bg-slate-50/80 transition">
                     <td data-label="Tgl Lunas" class="p-3 font-mono font-bold text-slate-700 whitespace-nowrap">
@@ -34,9 +34,16 @@
                     <td data-label="Status" class="p-3">
                         <x-status-badge status="lunas" :label="$sh->status_label" />
                     </td>
+                    <td data-card-action class="p-3 text-center whitespace-nowrap">
+                        @if(!empty($sh->pdf_url))
+                            <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ $sh->pdf_url }}', '{{ addslashes($sh->pdf_title ?? 'Resi Pembayaran PDF') }}')" title="Pratinjau & Cetak Resi PDF">
+                                <span>Resi PDF</span>
+                            </x-button>
+                        @endif
+                    </td>
                 </tr>
             @empty
-                <x-table-empty colspan="6" title="Belum Ada Riwayat" message="Belum ada riwayat lunas hutang & piutang." />
+                <x-table-empty colspan="7" title="Belum Ada Riwayat" message="Belum ada riwayat lunas hutang & piutang." />
             @endforelse
         </x-table>
         <div>{{ $settledHistory->links() }}</div>

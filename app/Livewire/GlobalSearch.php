@@ -51,9 +51,13 @@ class GlobalSearch extends Component
                 ['title' => 'Booking Fee & DP', 'category' => 'Menu', 'url' => route('bookings.index'), 'icon' => 'cash'],
                 ['title' => 'Pengajuan & Approval Proposal', 'category' => 'Menu', 'url' => route('proposals.index'), 'icon' => 'clipboard-check'],
                 ['title' => 'Cicilan Pembeli & Skema', 'category' => 'Menu', 'url' => route('installments.index'), 'icon' => 'credit-card'],
+                ['title' => 'Pembayaran Lahan Proyek', 'category' => 'Menu', 'url' => route('land-payments.index'), 'icon' => 'office-building'],
             ] : []),
             ...($u && !$u->isAdmin() ? [
                 ['title' => 'Surat Resmi SPP (PDF)', 'category' => 'Menu', 'url' => route('documents.index'), 'icon' => 'document-text'],
+            ] : []),
+            ...($u && $u->isFounder() ? [
+                ['title' => 'Surat Pemindahbukuan (Bank)', 'category' => 'Menu', 'url' => route('standing-instructions.index'), 'icon' => 'document-text'],
             ] : []),
             ...($u && ($u->isAdminOrFounder() || $u->isSupervisor() || $u->isMarketing() || $u->isFinance()) ? [
                 ['title' => 'Daily Activity Report', 'category' => 'Menu', 'url' => route('daily-activity-reports.index'), 'icon' => 'chart-bar'],

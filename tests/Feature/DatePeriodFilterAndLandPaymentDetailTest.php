@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Livewire\Livewire;
 
 beforeEach(function () {
-    $this->founder = User::factory()->create(['role' => 'founder']);
+    $this->founder = User::factory()->create(['role' => 'founder', 'is_active' => true]);
 });
 
 test('land payment detail modal opens with full record and can be closed', function () {
@@ -163,4 +163,29 @@ test('openSetupModal works without lazy loading violations and supports booked u
         ->assertSee('Setup Skema Cicilan Pembeli')
         ->assertSee('BK-01')
         ->assertSee('Budi Konsumen');
+});
+
+test('standalone land payments menu route is accessible directly from sidebar for founder and finance and forbidden for admin or marketing', function () {
+    $this->actingAs($this->founder)
+        ->get(route('land-payments.index'))
+        ->assertStatus(200)
+        ->assertSee('Pembayaran Lahan Proyek')
+        ->assertSee('Cicilan Tanah Perumahan')
+        ->assertDontSee('Cicilan &amp; Piutang Pembeli', false);
+
+    $finance = User::factory()->create(['role' => 'finance', 'is_active' => true]);
+    $this->actingAs($finance)
+        ->get(route('land-payments.index'))
+        ->assertStatus(200)
+        ->assertSee('Pembayaran Lahan Proyek');
+
+    $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+    $this->actingAs($admin)
+        ->get(route('land-payments.index'))
+        ->assertStatus(403);
+
+    $marketing = User::factory()->create(['role' => 'marketing', 'is_active' => true]);
+    $this->actingAs($marketing)
+        ->get(route('land-payments.index'))
+        ->assertStatus(403);
 });

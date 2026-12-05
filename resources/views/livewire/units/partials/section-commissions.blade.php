@@ -121,10 +121,13 @@
                                                 <span class="text-slate-400 italic">({{ $p->notes }})</span>
                                             @endif
                                         </div>
-                                        <div class="flex items-center gap-2 font-mono font-bold text-emerald-700">
+                                        <div class="flex items-center gap-2 font-mono font-bold text-emerald-700 flex-wrap justify-end">
                                             <span>+ Rp {{ number_format($p->amount, 0, ',', '.') }}</span>
+                                            <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('receipts.commission-payment', $p->id) }}', 'Resi Pembayaran Komisi - {{ addslashes($comm->seller_name) }}')" title="Cetak Resi Pembayaran Komisi PDF">
+                                                <span>Resi PDF</span>
+                                            </x-button>
                                             @if($p->receipt_photo_path)
-                                                <button type="button" wire:click="openViewerModal('image', '{{ asset('storage/' . $p->receipt_photo_path) }}', 'Bukti Resi Transfer Komisi')" class="text-purple-600 hover:text-purple-800 text-[11px] underline">Resi</button>
+                                                <button type="button" wire:click="openViewerModal('image', '{{ asset('storage/' . $p->receipt_photo_path) }}', 'Bukti Resi Transfer Komisi')" class="text-purple-600 hover:text-purple-800 text-[11px] underline">Foto</button>
                                             @endif
                                         </div>
                                     </div>

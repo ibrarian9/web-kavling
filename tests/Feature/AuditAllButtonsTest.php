@@ -69,6 +69,8 @@ class AuditAllButtonsTest extends TestCase
                 $matchingClass = \App\Livewire\Proposals\Index::class;
             } elseif (str_starts_with($viewRelative, 'documents/')) {
                 $matchingClass = \App\Livewire\Documents\Index::class;
+            } elseif (str_starts_with($viewRelative, 'standing-instructions/')) {
+                $matchingClass = \App\Livewire\StandingInstructions\Index::class;
             } elseif (str_starts_with($viewRelative, 'workers/')) {
                 $matchingClass = \App\Livewire\Workers\Index::class;
             } elseif (str_starts_with($viewRelative, 'field-expenses/')) {
@@ -230,6 +232,8 @@ class AuditAllButtonsTest extends TestCase
                 $matchingClass = \App\Livewire\Proposals\Index::class;
             } elseif (str_starts_with($viewRelative, 'documents/')) {
                 $matchingClass = \App\Livewire\Documents\Index::class;
+            } elseif (str_starts_with($viewRelative, 'standing-instructions/')) {
+                $matchingClass = \App\Livewire\StandingInstructions\Index::class;
             } elseif (str_starts_with($viewRelative, 'workers/')) {
                 $matchingClass = \App\Livewire\Workers\Index::class;
             } elseif (str_starts_with($viewRelative, 'field-expenses/')) {

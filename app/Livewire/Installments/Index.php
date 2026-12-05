@@ -28,6 +28,7 @@ class Index extends Component
     use WithMediaViewer;
 
     public string $activeTab = 'unit_installments'; // 'unit_installments' or 'land_payments'
+    public bool $standaloneLandMode = false;
 
     protected $queryString = [
         'activeTab' => ['except' => 'unit_installments'],
@@ -137,7 +138,13 @@ class Index extends Component
             abort(403, 'Akses modul Cicilan & Piutang tidak diizinkan untuk role Anda.');
         }
 
-        if (auth()->user() && !auth()->user()->canViewLandPrices() && $this->activeTab === 'land_payments') {
+        if (request()->routeIs('land-payments.*')) {
+            if (!$user || !$user->canViewLandPrices()) {
+                abort(403, 'Akses modul Pembayaran Lahan tidak diizinkan untuk role Anda.');
+            }
+            $this->standaloneLandMode = true;
+            $this->activeTab = 'land_payments';
+        } elseif ($user && !$user->canViewLandPrices() && $this->activeTab === 'land_payments') {
             $this->activeTab = 'unit_installments';
         }
         $this->start_date = date('Y-m-d');
@@ -609,6 +616,43 @@ class Index extends Component
     // ==========================================
     public function render()
     {
+        if ($this->selectedDetailInstallment instanceof UnitInstallment) {
+            $this->selectedDetailInstallment->loadMissing([
+                'unit.project',
+                'unit.activeBooking',
+                'unit.bookings',
+                'unit.officialDocument',
+                'officialDocument',
+                'payments.creator',
+            ]);
+        }
+
+        if ($this->activeInstallment instanceof UnitInstallment) {
+            $this->activeInstallment->loadMissing([
+                'unit.project',
+                'unit.activeBooking',
+                'unit.bookings',
+                'unit.officialDocument',
+                'officialDocument',
+                'payments',
+            ]);
+        }
+
+        if ($this->activeConvertToCashInstallment instanceof UnitInstallment) {
+            $this->activeConvertToCashInstallment->loadMissing([
+                'unit.project',
+                'unit.activeBooking',
+                'unit.bookings',
+                'unit.officialDocument',
+                'officialDocument',
+                'payments',
+            ]);
+        }
+
+        if ($this->selectedLandPayment instanceof ProjectPayment) {
+            $this->selectedLandPayment->loadMissing(['project.payments', 'creator']);
+        }
+
         $currentMonth = now()->month;
         $currentYear = now()->year;
 
@@ -773,6 +817,8 @@ class Index extends Component
             'totalLandTransactions',
             'selectedProjectName',
             'currentMonthName'
-        ))->layout('layouts.app', ['title' => 'Cicilan & Keuangan Properti']);
+        ))->layout('layouts.app', [
+            'title' => $this->standaloneLandMode ? 'Pembayaran Cicilan Lahan' : 'Cicilan & Keuangan Properti',
+        ]);
     }
 }

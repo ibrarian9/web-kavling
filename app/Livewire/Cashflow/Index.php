@@ -25,21 +25,32 @@ class Index extends Component
     public $showDetailModal = false;
     public $selectedTransactionId = null;
 
-    // Image Modal (Foto Resi Pembayaran Modal)
+    // Media Viewer Modal (Foto Resi & PDF Bukti Kas)
     public bool $showImageModal = false;
+    public string $imageModalType = 'image';
     public string $imageModalUrl = '';
     public string $imageModalTitle = '';
 
     public function openImageModal(string $url, string $title = ''): void
     {
+        $this->imageModalType = 'image';
         $this->imageModalUrl = $url;
         $this->imageModalTitle = $title ?: 'Foto Resi Bukti Transfer / Transaksi';
+        $this->showImageModal = true;
+    }
+
+    public function openPdfModal(string $url, string $title = ''): void
+    {
+        $this->imageModalType = 'pdf';
+        $this->imageModalUrl = $url;
+        $this->imageModalTitle = $title ?: 'Bukti Resi Transaksi Kas (PDF)';
         $this->showImageModal = true;
     }
 
     public function closeImageModal(): void
     {
         $this->showImageModal = false;
+        $this->imageModalType = 'image';
         $this->imageModalUrl = '';
         $this->imageModalTitle = '';
     }

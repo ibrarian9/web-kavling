@@ -37,7 +37,14 @@
                         <x-status-badge :status="$c->status" />
                     </td>
                     <td data-card-action class="p-3 text-center">
+                        @php $latestCommPay = $c->payments->first(); @endphp
                         <div class="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            @if($latestCommPay)
+                                <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('receipts.commission-payment', $latestCommPay->id) }}', 'Resi Pembayaran Komisi - {{ addslashes($c->seller_name) }}')" title="Cetak Resi Pembayaran Komisi PDF">
+                                    <span>Resi PDF</span>
+                                </x-button>
+                            @endif
+
                             @if($c->status !== 'lunas')
                                 @if(auth()->user()->isFounder() || auth()->user()->isFinance())
                                     <x-button variant="purple" size="xs" wire:click="openSettleCommissionModal({{ $c->id }})">

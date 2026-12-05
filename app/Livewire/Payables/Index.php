@@ -1242,7 +1242,7 @@ class Index extends Component
             ->value('total_unpaid') ?? 0;
 
         // 3. Unit Commissions Query (Tab 3)
-        $commissionQuery = UnitCommission::with(['project', 'unit', 'marketing', 'payer']);
+        $commissionQuery = UnitCommission::with(['project', 'unit', 'marketing', 'payer', 'payments']);
 
         if ($this->filter_status === 'belum_lunas') {
             $commissionQuery->where('status', 'belum_dibayar');
@@ -1362,6 +1362,8 @@ class Index extends Component
                 'amount' => (float)$m->total_price,
                 'status_label' => 'LUNAS TOKO',
                 'notes' => $m->notes,
+                'pdf_url' => route('material-purchases.receipt', $m->id),
+                'pdf_title' => 'Resi Material - ' . $m->item_name,
                 'model' => $m,
             ]);
         }
@@ -1383,6 +1385,8 @@ class Index extends Component
                 'amount' => (float)$sp->amount_paid,
                 'status_label' => 'TERBAYAR',
                 'notes' => $sp->notes,
+                'pdf_url' => route('payroll.receipt', $sp->uuid),
+                'pdf_title' => 'Resi Upah Tukang - ' . ($sp->payroll->worker->name ?? 'Pekerja'),
                 'model' => $sp,
             ]);
         }
@@ -1404,6 +1408,8 @@ class Index extends Component
                 'amount' => (float)$cp->amount,
                 'status_label' => 'TERBAYAR',
                 'notes' => $cp->notes,
+                'pdf_url' => route('receipts.commission-payment', $cp->id),
+                'pdf_title' => 'Resi Komisi - ' . ($cp->commission->seller_name ?? 'Penjual'),
                 'model' => $cp,
             ]);
         }
@@ -1423,6 +1429,8 @@ class Index extends Component
                 'amount' => (float)$rp->amount,
                 'status_label' => 'KAS MASUK DITERIMA',
                 'notes' => $rp->notes,
+                'pdf_url' => route('receipts.receivable-payment', $rp->id),
+                'pdf_title' => 'Kwitansi Pengembalian Kasbon - ' . ($rp->receivable->debtor_name ?? 'Peminjam'),
                 'model' => $rp,
             ]);
         }
@@ -1445,6 +1453,8 @@ class Index extends Component
                 'amount' => (float)$dp->amount,
                 'status_label' => 'KAS KELUAR TERBAYAR',
                 'notes' => $dp->notes,
+                'pdf_url' => route('receipts.company-debt-payment', $dp->id),
+                'pdf_title' => 'Resi Pembayaran Utang - ' . ($dp->debt->creditor_name ?? 'Kreditur'),
                 'model' => $dp,
             ]);
         }

@@ -35,7 +35,18 @@
                         <x-status-badge :status="$r->status" />
                     </td>
                     <td data-card-action class="p-3 text-center">
-                        <div class="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                        @php $latestRecPay = $r->payments->sortByDesc('id')->first(); @endphp
+                        <div class="flex items-center justify-center gap-1.5 whitespace-nowrap flex-wrap">
+                            <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('receipts.company-receivable', $r->id) }}', 'Bukti Pencairan Kasbon - {{ addslashes($r->debtor_name) }}')" title="Cetak Bukti Pencairan Kasbon PDF">
+                                <span>Kasbon PDF</span>
+                            </x-button>
+
+                            @if($latestRecPay)
+                                <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('receipts.receivable-payment', $latestRecPay->id) }}', 'Kwitansi Pengembalian Kasbon - {{ addslashes($r->debtor_name) }}')" title="Cetak Kwitansi Pengembalian Kasbon Terakhir">
+                                    <span>Bayar PDF</span>
+                                </x-button>
+                            @endif
+
                             @if($sisaRec > 0)
                                  @if(auth()->user()->isFounder() || auth()->user()->isFinance())
                                      <x-button variant="payment" size="xs" wire:click="openPayReceivableModal({{ $r->id }})">
