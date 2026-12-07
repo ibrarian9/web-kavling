@@ -66,12 +66,22 @@ class Unit extends Model
 
     public function officialDocument(): HasOne
     {
-        return $this->hasOne(OfficialDocument::class);
+        return $this->hasOne(OfficialDocument::class)->latestOfMany();
     }
 
     public function installment(): HasOne
     {
-        return $this->hasOne(UnitInstallment::class);
+        return $this->hasOne(UnitInstallment::class)->where('status', '!=', 'dibatalkan')->latestOfMany();
+    }
+
+    public function installments(): HasMany
+    {
+        return $this->hasMany(UnitInstallment::class);
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(UnitRefund::class)->latest('refund_date')->latest('id');
     }
 
     public function assignments(): HasMany
@@ -123,13 +133,21 @@ class Unit extends Model
 
     public function getHasExpensesAttribute(): bool
     {
-        if ($this->relationLoaded('materialPurchases') && $this->materialPurchases->isNotEmpty()) {
+        $materialsLoaded = $this->relationLoaded('materialPurchases');
+        $payrollsLoaded = $this->relationLoaded('payrolls');
+
+        if ($materialsLoaded && $this->materialPurchases->isNotEmpty()) {
             return true;
         }
-        if ($this->relationLoaded('payrolls') && $this->payrolls->isNotEmpty()) {
+        if ($payrollsLoaded && $this->payrolls->isNotEmpty()) {
             return true;
         }
-        return $this->materialPurchases()->exists() || $this->payrolls()->exists();
+        if ($materialsLoaded && $payrollsLoaded) {
+            return false;
+        }
+
+        return (!$materialsLoaded && $this->materialPurchases()->exists())
+            || (!$payrollsLoaded && $this->payrolls()->exists());
     }
 
 
@@ -202,46 +220,77 @@ class Unit extends Model
 
     public function getBuyerNameAttribute(): string
     {
-        if ($this->relationLoaded('officialDocument') && $this->officialDocument?->buyer_name) {
+        $docLoaded = $this->relationLoaded('officialDocument');
+        if ($docLoaded && $this->officialDocument?->buyer_name) {
             return $this->officialDocument->buyer_name;
         }
 
-        if ($this->relationLoaded('activeBooking') && $this->activeBooking?->buyer_name) {
+        $activeBookingLoaded = $this->relationLoaded('activeBooking');
+        if ($activeBookingLoaded && $this->activeBooking?->buyer_name) {
             return $this->activeBooking->buyer_name;
         }
 
-        if ($this->relationLoaded('bookings')) {
+        $bookingsLoaded = $this->relationLoaded('bookings');
+        if ($bookingsLoaded) {
             $latest = $this->bookings->sortByDesc('id')->first();
             if ($latest?->buyer_name) {
                 return $latest->buyer_name;
             }
         }
 
-        return $this->officialDocument()->value('buyer_name')
-            ?? $this->activeBooking()->value('buyer_name')
-            ?? $this->bookings()->latest('id')->value('buyer_name')
-            ?? 'Konsumen Pembeli';
+        if ($docLoaded && ($activeBookingLoaded || $bookingsLoaded)) {
+            return 'Konsumen Pembeli';
+        }
+
+        $docName = $docLoaded ? null : $this->officialDocument()->value('buyer_name');
+        if ($docName) {
+            return $docName;
+        }
+
+        $activeName = $activeBookingLoaded ? null : $this->activeBooking()->value('buyer_name');
+        if ($activeName) {
+            return $activeName;
+        }
+
+        $latestName = $bookingsLoaded ? null : $this->bookings()->latest('id')->value('buyer_name');
+
+        return $latestName ?? 'Konsumen Pembeli';
     }
 
     public function getBuyerPhoneAttribute(): ?string
     {
-        if ($this->relationLoaded('officialDocument') && $this->officialDocument?->buyer_contact) {
+        $docLoaded = $this->relationLoaded('officialDocument');
+        if ($docLoaded && $this->officialDocument?->buyer_contact) {
             return $this->officialDocument->buyer_contact;
         }
 
-        if ($this->relationLoaded('activeBooking') && $this->activeBooking?->buyer_phone) {
+        $activeBookingLoaded = $this->relationLoaded('activeBooking');
+        if ($activeBookingLoaded && $this->activeBooking?->buyer_phone) {
             return $this->activeBooking->buyer_phone;
         }
 
-        if ($this->relationLoaded('bookings')) {
+        $bookingsLoaded = $this->relationLoaded('bookings');
+        if ($bookingsLoaded) {
             $latest = $this->bookings->sortByDesc('id')->first();
             if ($latest?->buyer_phone) {
                 return $latest->buyer_phone;
             }
         }
 
-        return $this->officialDocument()->value('buyer_contact')
-            ?? $this->activeBooking()->value('buyer_phone')
-            ?? $this->bookings()->latest('id')->value('buyer_phone');
+        if ($docLoaded && ($activeBookingLoaded || $bookingsLoaded)) {
+            return null;
+        }
+
+        $docContact = $docLoaded ? null : $this->officialDocument()->value('buyer_contact');
+        if ($docContact) {
+            return $docContact;
+        }
+
+        $activePhone = $activeBookingLoaded ? null : $this->activeBooking()->value('buyer_phone');
+        if ($activePhone) {
+            return $activePhone;
+        }
+
+        return $bookingsLoaded ? null : $this->bookings()->latest('id')->value('buyer_phone');
     }
 }

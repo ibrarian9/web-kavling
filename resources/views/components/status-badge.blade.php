@@ -76,11 +76,17 @@
             'icon' => 'pulse',
             'dot_color' => 'bg-amber-600',
         ],
-        'ditolak', 'rejected', 'batal', 'cancelled' => [
-            'text' => $label ?? 'DITOLAK / BATAL',
+        'ditolak', 'rejected', 'batal', 'cancelled', 'dibatalkan' => [
+            'text' => $label ?? ($normalized === 'dibatalkan' ? 'DIBATALKAN / REFUND' : 'DITOLAK / BATAL'),
             'class' => 'bg-slate-200 text-slate-700 border border-slate-300',
             'icon' => 'cross',
             'icon_color' => 'text-slate-500',
+        ],
+        'refunded', 'refund' => [
+            'text' => $label ?? 'REFUNDED',
+            'class' => 'bg-rose-100 text-rose-800 border border-rose-200',
+            'icon' => 'cross',
+            'icon_color' => 'text-rose-600',
         ],
         'infrastruktur', 'fasum' => [
             'text' => $label ?? 'FASUM / INFRA',

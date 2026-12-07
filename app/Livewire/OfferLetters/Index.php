@@ -591,11 +591,15 @@ class Index extends Component
             });
         }
 
-        $totalLetters = OfferLetter::count();
-        $thisMonthLetters = OfferLetter::whereMonth('letter_date', now()->month)
-            ->whereYear('letter_date', now()->year)
-            ->count();
-        $totalOfferValue = (float) OfferLetter::sum('total_amount');
+        $kpiRow = OfferLetter::query()
+            ->selectRaw(
+                'COUNT(*) as total_letters, SUM(CASE WHEN YEAR(letter_date) = ? AND MONTH(letter_date) = ? THEN 1 ELSE 0 END) as this_month_letters, COALESCE(SUM(total_amount), 0) as total_value',
+                [now()->year, now()->month]
+            )
+            ->first();
+        $totalLetters = (int) ($kpiRow->total_letters ?? 0);
+        $thisMonthLetters = (int) ($kpiRow->this_month_letters ?? 0);
+        $totalOfferValue = (float) ($kpiRow->total_value ?? 0);
 
         $offers = $query->orderByDesc('letter_date')
             ->orderByDesc('id')

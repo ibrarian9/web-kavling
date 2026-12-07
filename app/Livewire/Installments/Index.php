@@ -710,48 +710,52 @@ class Index extends Component
 
         $projects = Project::with('payments')->orderBy('name')->get();
 
-        $eligibleUnits = Unit::with(['project', 'activeBooking', 'bookings', 'officialDocument'])
-            ->where(function ($q) {
-                $q->whereIn('status', ['booked', 'booking', 'dibooking', 'disetujui', 'terjual'])
-                  ->orWhereHas('bookings', function ($bq) {
-                      $bq->whereIn('status', ['active', 'converted']);
-                  });
-            })
-            ->doesntHave('installment')
-            ->get();
+        $eligibleUnits = $this->showSetupModal
+            ? Unit::with(['project:id,name', 'activeBooking', 'bookings', 'officialDocument'])
+                ->where(function ($q) {
+                    $q->whereIn('status', ['booked', 'booking', 'dibooking', 'disetujui', 'terjual'])
+                      ->orWhereHas('bookings', function ($bq) {
+                          $bq->whereIn('status', ['active', 'converted']);
+                      });
+                })
+                ->doesntHave('installment')
+                ->get()
+            : collect();
 
-        // Calculate Monthly Metrics for Unit Installment Cards
-        $activeInstallments = UnitInstallment::with(['payments'])->where('status', 'berjalan')->get();
+        // Single-pass Monthly + Total Receivable Metrics (eliminates duplicate UnitInstallment::with('payments') query)
         $unpaidThisMonthCount = 0;
         $unpaidThisMonthAmount = 0;
         $paidThisMonthCount = 0;
         $paidThisMonthAmount = 0;
-
-        foreach ($activeInstallments as $inst) {
-            $hasPaid = $inst->payments->contains(function ($p) use ($currentMonth, $currentYear) {
-                return $p->payment_date && $p->payment_date->month == $currentMonth && $p->payment_date->year == $currentYear;
-            });
-
-            if ($hasPaid) {
-                $paidThisMonthCount++;
-                $paidThisMonthAmount += (float)$inst->installment_amount;
-            } else {
-                $unpaidThisMonthCount++;
-                $unpaidThisMonthAmount += (float)$inst->installment_amount;
-            }
-        }
-
-        // Total Piutang Unit metrics
-        $allActiveInstallments = UnitInstallment::with(['payments'])->whereIn('status', ['berjalan', 'lunas'])->get();
         $totalReceivableAmount = 0;
         $totalCollectedAmount = 0;
         $totalOutstandingAmount = 0;
 
-        foreach ($allActiveInstallments as $inst) {
-            $totalReceivableAmount += (float)$inst->total_price;
-            $collected = (float)$inst->down_payment + (float)$inst->payments->sum('amount_paid');
-            $totalCollectedAmount += $collected;
-            $totalOutstandingAmount += max(0, (float)$inst->total_price - $collected);
+        if (!$this->standaloneLandMode) {
+            $allActiveInstallments = UnitInstallment::with(['payments'])
+                ->whereIn('status', ['berjalan', 'lunas'])
+                ->get();
+
+            foreach ($allActiveInstallments as $inst) {
+                $totalReceivableAmount += (float)$inst->total_price;
+                $collected = (float)$inst->down_payment + (float)$inst->payments->sum('amount_paid');
+                $totalCollectedAmount += $collected;
+                $totalOutstandingAmount += max(0, (float)$inst->total_price - $collected);
+
+                if ($inst->status === 'berjalan') {
+                    $hasPaid = $inst->payments->contains(function ($p) use ($currentMonth, $currentYear) {
+                        return $p->payment_date && $p->payment_date->month == $currentMonth && $p->payment_date->year == $currentYear;
+                    });
+
+                    if ($hasPaid) {
+                        $paidThisMonthCount++;
+                        $paidThisMonthAmount += (float)$inst->installment_amount;
+                    } else {
+                        $unpaidThisMonthCount++;
+                        $unpaidThisMonthAmount += (float)$inst->installment_amount;
+                    }
+                }
+            }
         }
 
         // Query Land Payments (Pembayaran Lahan)
@@ -780,18 +784,24 @@ class Index extends Component
         $filteredLandPaymentsTotal = (clone $landQuery)->sum('amount_paid');
         $landPayments = $landQuery->latest('payment_date')->paginate(10, ['*'], 'land_page');
 
-        // Land Payment Summary Metrics
+        // Land Payment Summary Metrics (batched into 1 aggregate query)
         if ($this->landProjectIdFilter) {
-            $selectedProject = Project::find($this->landProjectIdFilter);
+            $selectedProject = $projects->firstWhere('id', (int) $this->landProjectIdFilter) ?? Project::find($this->landProjectIdFilter);
             $selectedProjectName = $selectedProject?->name;
             $totalLandCost = $selectedProject ? (float)$selectedProject->total_project_price : 0;
-            $totalLandPaid = ProjectPayment::where('project_id', $this->landProjectIdFilter)->sum('amount_paid');
-            $totalLandTransactions = ProjectPayment::where('project_id', $this->landProjectIdFilter)->count();
+            $landAgg = ProjectPayment::where('project_id', $this->landProjectIdFilter)
+                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(amount_paid), 0) as paid')
+                ->first();
+            $totalLandPaid = (float) ($landAgg->paid ?? 0);
+            $totalLandTransactions = (int) ($landAgg->cnt ?? 0);
         } else {
             $selectedProjectName = null;
-            $totalLandCost = Project::sum('total_project_price');
-            $totalLandPaid = ProjectPayment::sum('amount_paid');
-            $totalLandTransactions = ProjectPayment::count();
+            $totalLandCost = (float) $projects->sum('total_project_price');
+            $landAgg = ProjectPayment::query()
+                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(amount_paid), 0) as paid')
+                ->first();
+            $totalLandPaid = (float) ($landAgg->paid ?? 0);
+            $totalLandTransactions = (int) ($landAgg->cnt ?? 0);
         }
         $totalLandProjectCost = $totalLandCost;
         $totalLandRemaining = max(0, $totalLandCost - $totalLandPaid);

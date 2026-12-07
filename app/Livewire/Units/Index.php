@@ -384,6 +384,7 @@ class Index extends Component
         }
 
         $user = auth()->user();
+        $assignedProjectIds = collect();
         if ($user && $user->isPengawasProject()) {
             $assignedProjectIds = WorkerAssignment::where('user_id', $user->id)
                 ->where('status', 'active')
@@ -399,11 +400,19 @@ class Index extends Component
             $baseStatsQuery->where('category', $this->category_filter);
         }
 
-        // Computed dynamic statistics matching active filters (project, category, search, and user assignment)
-        $totalUnitsCount = (clone $baseStatsQuery)->count();
-        $availableUnitsCount = (clone $baseStatsQuery)->where('status', 'tersedia')->count();
-        $bookedUnitsCount = (clone $baseStatsQuery)->whereIn('status', ['booked', 'menunggu_persetujuan'])->count();
-        $soldUnitsCount = (clone $baseStatsQuery)->whereIn('status', ['disetujui', 'terjual', 'converted'])->count();
+        // Computed dynamic statistics in 1 single aggregate query instead of 4 COUNT queries
+        $unitStatsRow = (clone $baseStatsQuery)
+            ->selectRaw("
+                COUNT(*) as total_count,
+                SUM(CASE WHEN status = 'tersedia' THEN 1 ELSE 0 END) as available_count,
+                SUM(CASE WHEN status IN ('booked', 'menunggu_persetujuan') THEN 1 ELSE 0 END) as booked_count,
+                SUM(CASE WHEN status IN ('disetujui', 'terjual', 'converted') THEN 1 ELSE 0 END) as sold_count
+            ")
+            ->first();
+        $totalUnitsCount = (int) ($unitStatsRow->total_count ?? 0);
+        $availableUnitsCount = (int) ($unitStatsRow->available_count ?? 0);
+        $bookedUnitsCount = (int) ($unitStatsRow->booked_count ?? 0);
+        $soldUnitsCount = (int) ($unitStatsRow->sold_count ?? 0);
 
         // Main Query with Status Filter & Relations
         $query = (clone $baseStatsQuery)->with([
@@ -441,12 +450,9 @@ class Index extends Component
         }
 
         if ($user && $user->isPengawasProject()) {
-            $assignedProjectIds = WorkerAssignment::where('user_id', $user->id)
-                ->where('status', 'active')
-                ->pluck('project_id');
-            $projects = Project::where('status', 'aktif')->whereIn('id', $assignedProjectIds)->get();
+            $projects = Project::where('status', 'aktif')->whereIn('id', $assignedProjectIds)->get(['id', 'name', 'status', 'standard_land_area', 'base_price', 'excess_price_per_sqm']);
         } else {
-            $projects = Project::where('status', 'aktif')->get();
+            $projects = Project::where('status', 'aktif')->get(['id', 'name', 'status', 'standard_land_area', 'base_price', 'excess_price_per_sqm']);
         }
 
         $isMarketing = $user && $user->isMarketing();

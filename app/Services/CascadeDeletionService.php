@@ -12,6 +12,7 @@ use App\Models\Project;
 use App\Models\ProjectPayment;
 use App\Models\Unit;
 use App\Models\UnitInstallment;
+use App\Models\UnitRefund;
 use App\Models\WeeklyMaterialPurchase;
 use App\Models\WorkerAssignment;
 use App\Models\WorkerSalaryPayment;
@@ -38,8 +39,8 @@ class CascadeDeletionService
             }
 
             // 2. Clean up Installments, Installment Payments & their Cashflow Transactions
-            $installment = UnitInstallment::where('unit_id', $unitId)->first();
-            if ($installment) {
+            $installments = UnitInstallment::where('unit_id', $unitId)->get();
+            foreach ($installments as $installment) {
                 $installmentId = $installment->id;
                 $paymentIds = InstallmentPayment::where('unit_installment_id', $installmentId)->pluck('id');
 
@@ -55,6 +56,15 @@ class CascadeDeletionService
                 }
 
                 $installment->delete();
+            }
+
+            // 2b. Clean up Unit Refunds & their Cashflow Transactions
+            $refundIds = UnitRefund::where('unit_id', $unitId)->pluck('id');
+            if ($refundIds->count() > 0) {
+                CashflowTransaction::where('reference_type', UnitRefund::class)
+                    ->whereIn('reference_id', $refundIds)
+                    ->delete();
+                UnitRefund::whereIn('id', $refundIds)->delete();
             }
 
             // 3. Clean up Worker Unit Payrolls, Salary Payments & their Cashflow Transactions

@@ -59,6 +59,9 @@ class GlobalSearch extends Component
             ...($u && $u->isFounder() ? [
                 ['title' => 'Surat Penawaran (Kavling & Tanah)', 'category' => 'Menu', 'url' => route('offer-letters.index'), 'icon' => 'document-text'],
             ] : []),
+            ...($u && $u->isAdminOrFounder() ? [
+                ['title' => 'Refund Unit & Surat Refund', 'category' => 'Menu', 'url' => route('unit-refunds.index'), 'icon' => 'document-text'],
+            ] : []),
             ...($u && ($u->isAdminOrFounder() || $u->isSupervisor() || $u->isMarketing() || $u->isFinance()) ? [
                 ['title' => 'Daily Activity Report', 'category' => 'Menu', 'url' => route('daily-activity-reports.index'), 'icon' => 'chart-bar'],
             ] : []),

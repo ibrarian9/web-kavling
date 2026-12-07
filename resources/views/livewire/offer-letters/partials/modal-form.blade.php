@@ -378,7 +378,7 @@
                                                         @input="onInput($event)"
                                                         @blur="syncNow()"
                                                         @keydown.enter="syncNow()"
-                                                        class="input-clean w-full text-sm font-mono font-bold bg-white pl-9 text-right"
+                                                        class="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-3.5 py-2 text-sm font-mono font-bold text-slate-800 text-right focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-400"
                                                         placeholder="150.000.000"
                                                     >
                                                 </div>

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\OfferLetter;
 use App\Models\OfficialDocument;
+use App\Models\UnitRefund;
 use App\Models\WorkerUnitPayroll;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
@@ -21,6 +22,7 @@ class LetterNumberService
     public const CODE_SPP = 'SPP';
     public const CODE_SPJB = 'SPJB';
     public const CODE_SPK = 'SPK';
+    public const CODE_REFUND = 'RFD';
 
     public static function romanMonth(int $month): string
     {
@@ -59,7 +61,11 @@ class LetterNumberService
             ->whereYear('created_at', $year)
             ->count();
 
-        $totalLettersInYear = $offerCount + $sppCount + $spkCount;
+        $refundCount = Schema::hasTable('unit_refunds')
+            ? UnitRefund::query()->whereYear('refund_date', $year)->count()
+            : 0;
+
+        $totalLettersInYear = $offerCount + $sppCount + $spkCount + $refundCount;
 
         $maxSeq = 0;
         $maxSeq = max($maxSeq, self::extractMaxSequence(
@@ -94,6 +100,18 @@ class LetterNumberService
                             ->orWhere('spk_number', 'like', '%/' . $year);
                     })
                     ->pluck('spk_number'),
+                $year
+            ));
+        }
+
+        if (Schema::hasTable('unit_refunds')) {
+            $maxSeq = max($maxSeq, self::extractMaxSequence(
+                UnitRefund::query()
+                    ->where(function ($query) use ($year) {
+                        $query->whereYear('refund_date', $year)
+                            ->orWhere('refund_number', 'like', '%/' . $year);
+                    })
+                    ->pluck('refund_number'),
                 $year
             ));
         }
@@ -149,7 +167,7 @@ class LetterNumberService
     private static function extractMaxSequence(iterable $numbers, int $year): int
     {
         $max = 0;
-        $pattern = '/^(\d+)\/(?:SPH|SPP|SPJB|SPK)\/' . self::COMPANY_CODE . '\/[IVX]+\/' . $year . '$/i';
+        $pattern = '/^(\d+)\/(?:SPH|SPP|SPJB|SPK|RFD)\/' . self::COMPANY_CODE . '\/[IVX]+\/' . $year . '$/i';
 
         foreach ($numbers as $number) {
             if (preg_match($pattern, trim((string) $number), $matches)) {
@@ -175,6 +193,12 @@ class LetterNumberService
 
         if (Schema::hasColumn('worker_unit_payrolls', 'spk_number')
             && WorkerUnitPayroll::where('spk_number', $candidate)->exists()
+        ) {
+            return true;
+        }
+
+        if (Schema::hasTable('unit_refunds')
+            && UnitRefund::where('refund_number', $candidate)->exists()
         ) {
             return true;
         }

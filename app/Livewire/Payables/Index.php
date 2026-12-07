@@ -15,7 +15,6 @@ use App\Models\WeeklyMaterialPurchase;
 use App\Models\Worker;
 use App\Models\WorkerSalaryPayment;
 use App\Models\WorkerUnitPayroll;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Livewire\Traits\WithFileUploadValidation;
@@ -1166,183 +1165,218 @@ class Index extends Component
 
     public function render()
     {
-        $projects = Project::orderBy('name')->get();
-        $allUsers = User::orderBy('name')->get();
-        $allWorkers = Worker::orderBy('name')->get();
+        $projects = Project::orderBy('name')->get(['id', 'name']);
+        $needsUsersOrWorkers = $this->showCreateBillModal || $this->showCreateCommissionModal || $this->showCreateReceivableModal || $this->showCreateDebtModal;
+        $allUsers = $needsUsersOrWorkers ? User::orderBy('name')->get(['id', 'name', 'phone', 'role']) : collect();
+        $allWorkers = $needsUsersOrWorkers ? Worker::orderBy('name')->get(['id', 'name', 'type', 'phone']) : collect();
+
+        $emptyPaginator = fn (string $pageName) => new LengthAwarePaginator([], 0, 10, 1, [
+            'path' => LengthAwarePaginator::resolveCurrentPath(),
+            'pageName' => $pageName,
+        ]);
 
         // 1. Material & Vendor Bills Query (Tab 1)
-        $materialQuery = WeeklyMaterialPurchase::with(['project', 'unit', 'worker', 'pengawas', 'payer']);
+        if ($this->activeTab === 'material_bills') {
+            $materialQuery = WeeklyMaterialPurchase::with(['project', 'unit', 'worker', 'pengawas', 'payer']);
 
-        if ($this->filter_status === 'belum_lunas') {
-            $materialQuery->where('payment_status', 'belum_lunas');
-        } elseif ($this->filter_status === 'lunas') {
-            $materialQuery->where('payment_status', 'lunas');
+            if ($this->filter_status === 'belum_lunas') {
+                $materialQuery->where('payment_status', 'belum_lunas');
+            } elseif ($this->filter_status === 'lunas') {
+                $materialQuery->where('payment_status', 'lunas');
+            }
+
+            if ($this->filter_project_id !== '') {
+                $materialQuery->where('project_id', $this->filter_project_id);
+            }
+
+            if (trim($this->search) !== '') {
+                $s = '%' . trim($this->search) . '%';
+                $materialQuery->where(function ($q) use ($s) {
+                    $q->where('item_name', 'like', $s)
+                        ->orWhere('store_name', 'like', $s)
+                        ->orWhereHas('unit', function ($uq) use ($s) {
+                            $uq->where('code', 'like', $s);
+                        })
+                        ->orWhereHas('worker', function ($wq) use ($s) {
+                            $wq->where('name', 'like', $s);
+                        });
+                });
+            }
+
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($materialQuery, 'purchase_date');
+            }
+
+            $materialBills = $materialQuery->latest('purchase_date')->latest('id')->paginate(10, ['*'], 'mat_page');
+        } else {
+            $materialBills = $emptyPaginator('mat_page');
         }
 
-        if ($this->filter_project_id !== '') {
-            $materialQuery->where('project_id', $this->filter_project_id);
-        }
-
-        if (trim($this->search) !== '') {
-            $s = '%' . trim($this->search) . '%';
-            $materialQuery->where(function ($q) use ($s) {
-                $q->where('item_name', 'like', $s)
-                    ->orWhere('store_name', 'like', $s)
-                    ->orWhereHas('unit', function ($uq) use ($s) {
-                        $uq->where('code', 'like', $s);
-                    })
-                    ->orWhereHas('worker', function ($wq) use ($s) {
-                        $wq->where('name', 'like', $s);
-                    });
-            });
-        }
-
-        if ($this->datePeriod !== 'all') {
-            $this->applyDatePeriodFilter($materialQuery, 'purchase_date');
-        }
-
-        $materialBills = (clone $materialQuery)->latest('purchase_date')->latest('id')->paginate(10, ['*'], 'mat_page');
-
-        // Total Unpaid Material Bills KPI
-        $totalUnpaidMaterialBills = WeeklyMaterialPurchase::where('payment_status', 'belum_lunas')
+        // Total Unpaid Material Bills KPI + Badge Count (1 query)
+        $matKpi = WeeklyMaterialPurchase::where('payment_status', 'belum_lunas')
             ->when($this->filter_project_id, fn($q) => $q->where('project_id', $this->filter_project_id))
-            ->sum('total_price');
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(total_price), 0) as total_unpaid')
+            ->first();
+        $totalUnpaidMaterialBills = (float) ($matKpi->total_unpaid ?? 0);
+        $totalUnpaidMaterialBillsCount = (int) ($matKpi->total_count ?? 0);
 
         // 2. Worker Salary Payables Query (Tab 2)
-        $workerPayrollQuery = WorkerUnitPayroll::with(['project', 'unit', 'worker', 'salaryPayments'])
-            ->whereRaw('agreed_salary > paid_amount');
+        if ($this->activeTab === 'worker_payrolls') {
+            $workerPayrollQuery = WorkerUnitPayroll::with(['project', 'unit', 'worker', 'salaryPayments'])
+                ->whereRaw('agreed_salary > paid_amount');
 
-        if ($this->filter_project_id !== '') {
-            $workerPayrollQuery->where('project_id', $this->filter_project_id);
+            if ($this->filter_project_id !== '') {
+                $workerPayrollQuery->where('project_id', $this->filter_project_id);
+            }
+
+            if (trim($this->search) !== '') {
+                $s = '%' . trim($this->search) . '%';
+                $workerPayrollQuery->where(function ($q) use ($s) {
+                    $q->where('notes', 'like', $s)
+                        ->orWhereHas('unit', function ($uq) use ($s) {
+                            $uq->where('code', 'like', $s);
+                        })
+                        ->orWhereHas('worker', function ($wq) use ($s) {
+                            $wq->where('name', 'like', $s);
+                        });
+                });
+            }
+
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($workerPayrollQuery, 'created_at');
+            }
+
+            $workerPayrolls = $workerPayrollQuery->latest('created_at')->paginate(10, ['*'], 'wrk_page');
+        } else {
+            $workerPayrolls = $emptyPaginator('wrk_page');
         }
 
-        if (trim($this->search) !== '') {
-            $s = '%' . trim($this->search) . '%';
-            $workerPayrollQuery->where(function ($q) use ($s) {
-                $q->where('notes', 'like', $s)
-                    ->orWhereHas('unit', function ($uq) use ($s) {
-                        $uq->where('code', 'like', $s);
-                    })
-                    ->orWhereHas('worker', function ($wq) use ($s) {
-                        $wq->where('name', 'like', $s);
-                    });
-            });
-        }
-
-        if ($this->datePeriod !== 'all') {
-            $this->applyDatePeriodFilter($workerPayrollQuery, 'created_at');
-        }
-
-        $workerPayrolls = (clone $workerPayrollQuery)->latest('created_at')->paginate(10, ['*'], 'wrk_page');
-
-        // Total Unpaid Worker Wages KPI
-        $totalUnpaidWorkerWages = WorkerUnitPayroll::whereRaw('agreed_salary > paid_amount')
+        // Total Unpaid Worker Wages KPI + Badge Count (1 query)
+        $wrkKpi = WorkerUnitPayroll::whereRaw('agreed_salary > paid_amount')
             ->when($this->filter_project_id, fn($q) => $q->where('project_id', $this->filter_project_id))
-            ->selectRaw('SUM(agreed_salary - paid_amount) as total_unpaid')
-            ->value('total_unpaid') ?? 0;
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(agreed_salary - paid_amount), 0) as total_unpaid')
+            ->first();
+        $totalUnpaidWorkerWages = (float) ($wrkKpi->total_unpaid ?? 0);
+        $totalUnpaidWorkerWagesCount = (int) ($wrkKpi->total_count ?? 0);
 
         // 3. Unit Commissions Query (Tab 3)
-        $commissionQuery = UnitCommission::with(['project', 'unit', 'marketing', 'payer', 'payments']);
+        if ($this->activeTab === 'unit_commissions') {
+            $commissionQuery = UnitCommission::with(['project', 'unit', 'marketing', 'payer', 'payments']);
 
-        if ($this->filter_status === 'belum_lunas') {
-            $commissionQuery->where('status', 'belum_dibayar');
-        } elseif ($this->filter_status === 'lunas') {
-            $commissionQuery->where('status', 'lunas');
+            if ($this->filter_status === 'belum_lunas') {
+                $commissionQuery->where('status', 'belum_dibayar');
+            } elseif ($this->filter_status === 'lunas') {
+                $commissionQuery->where('status', 'lunas');
+            }
+
+            if ($this->filter_project_id !== '') {
+                $commissionQuery->where('project_id', $this->filter_project_id);
+            }
+
+            if (trim($this->search) !== '') {
+                $s = '%' . trim($this->search) . '%';
+                $commissionQuery->where(function ($q) use ($s) {
+                    $q->where('seller_name', 'like', $s)
+                        ->orWhereHas('unit', function ($uq) use ($s) {
+                            $uq->where('code', 'like', $s);
+                        });
+                });
+            }
+
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($commissionQuery, 'created_at');
+            }
+
+            $unitCommissions = $commissionQuery->latest('created_at')->paginate(10, ['*'], 'com_page');
+        } else {
+            $unitCommissions = $emptyPaginator('com_page');
         }
 
-        if ($this->filter_project_id !== '') {
-            $commissionQuery->where('project_id', $this->filter_project_id);
-        }
-
-        if (trim($this->search) !== '') {
-            $s = '%' . trim($this->search) . '%';
-            $commissionQuery->where(function ($q) use ($s) {
-                $q->where('seller_name', 'like', $s)
-                    ->orWhereHas('unit', function ($uq) use ($s) {
-                        $uq->where('code', 'like', $s);
-                    });
-            });
-        }
-
-        if ($this->datePeriod !== 'all') {
-            $this->applyDatePeriodFilter($commissionQuery, 'created_at');
-        }
-
-        $unitCommissions = (clone $commissionQuery)->latest('created_at')->paginate(10, ['*'], 'com_page');
-
-        // Total Unpaid Commissions KPI
-        $totalUnpaidCommissions = UnitCommission::where('status', 'belum_dibayar')
+        // Total Unpaid Commissions KPI + Badge Count (1 query)
+        $commKpi = UnitCommission::where('status', 'belum_dibayar')
             ->when($this->filter_project_id, fn($q) => $q->where('project_id', $this->filter_project_id))
-            ->sum('commission_amount');
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(commission_amount), 0) as total_unpaid')
+            ->first();
+        $totalUnpaidCommissions = (float) ($commKpi->total_unpaid ?? 0);
+        $totalUnpaidCommissionsCount = (int) ($commKpi->total_count ?? 0);
 
         // 4. Company Receivables Query (Tab 4 - Piutang / Kasbon)
-        $receivableQuery = CompanyReceivable::with(['worker', 'user', 'payments']);
+        if ($this->activeTab === 'company_receivables') {
+            $receivableQuery = CompanyReceivable::with(['worker', 'user', 'payments']);
 
-        if ($this->filter_status === 'belum_lunas') {
-            $receivableQuery->where('status', 'belum_lunas');
-        } elseif ($this->filter_status === 'lunas') {
-            $receivableQuery->where('status', 'lunas');
+            if ($this->filter_status === 'belum_lunas') {
+                $receivableQuery->where('status', 'belum_lunas');
+            } elseif ($this->filter_status === 'lunas') {
+                $receivableQuery->where('status', 'lunas');
+            }
+
+            if (trim($this->search) !== '') {
+                $s = '%' . trim($this->search) . '%';
+                $receivableQuery->where('debtor_name', 'like', $s);
+            }
+
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($receivableQuery, 'loan_date');
+            }
+
+            $companyReceivables = $receivableQuery->latest('loan_date')->paginate(10, ['*'], 'rec_page');
+        } else {
+            $companyReceivables = $emptyPaginator('rec_page');
         }
 
-        if (trim($this->search) !== '') {
-            $s = '%' . trim($this->search) . '%';
-            $receivableQuery->where('debtor_name', 'like', $s);
-        }
-
-        if ($this->datePeriod !== 'all') {
-            $this->applyDatePeriodFilter($receivableQuery, 'loan_date');
-        }
-
-        $companyReceivables = (clone $receivableQuery)->latest('loan_date')->paginate(10, ['*'], 'rec_page');
-
-        // Total Unpaid Company Receivables KPI
-        $totalCompanyReceivables = CompanyReceivable::where('status', 'belum_lunas')
-            ->selectRaw('SUM(amount - paid_amount) as total_unpaid')
-            ->value('total_unpaid') ?? 0;
+        // Total Unpaid Company Receivables KPI + Badge Count (1 query)
+        $recKpi = CompanyReceivable::where('status', 'belum_lunas')
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(amount - paid_amount), 0) as total_unpaid')
+            ->first();
+        $totalCompanyReceivables = (float) ($recKpi->total_unpaid ?? 0);
+        $totalCompanyReceivablesCount = (int) ($recKpi->total_count ?? 0);
 
         // 5. Company Debts Query (Tab 6 - Utang Sub-kon, Vendor & Luar Proyek)
-        $debtQuery = CompanyDebt::with(['project', 'creator', 'payments']);
+        if ($this->activeTab === 'company_debts') {
+            $debtQuery = CompanyDebt::with(['project', 'creator', 'payments']);
 
-        if ($this->filter_project_id) {
-            $debtQuery->where('project_id', $this->filter_project_id);
+            if ($this->filter_project_id) {
+                $debtQuery->where('project_id', $this->filter_project_id);
+            }
+
+            if ($this->filter_status === 'belum_lunas') {
+                $debtQuery->where('status', 'belum_lunas');
+            } elseif ($this->filter_status === 'lunas') {
+                $debtQuery->where('status', 'lunas');
+            }
+
+            if (trim($this->search) !== '') {
+                $s = '%' . trim($this->search) . '%';
+                $debtQuery->where(function ($q) use ($s) {
+                    $q->where('creditor_name', 'like', $s)
+                        ->orWhere('title', 'like', $s)
+                        ->orWhere('notes', 'like', $s);
+                });
+            }
+
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($debtQuery, 'debt_date');
+            }
+
+            $companyDebts = $debtQuery->latest('debt_date')->paginate(10, ['*'], 'debt_page');
+        } else {
+            $companyDebts = $emptyPaginator('debt_page');
         }
 
-        if ($this->filter_status === 'belum_lunas') {
-            $debtQuery->where('status', 'belum_lunas');
-        } elseif ($this->filter_status === 'lunas') {
-            $debtQuery->where('status', 'lunas');
-        }
-
-        if (trim($this->search) !== '') {
-            $s = '%' . trim($this->search) . '%';
-            $debtQuery->where(function ($q) use ($s) {
-                $q->where('creditor_name', 'like', $s)
-                    ->orWhere('title', 'like', $s)
-                    ->orWhere('notes', 'like', $s);
-            });
-        }
-
-        if ($this->datePeriod !== 'all') {
-            $this->applyDatePeriodFilter($debtQuery, 'debt_date');
-        }
-
-        $companyDebts = (clone $debtQuery)->latest('debt_date')->paginate(10, ['*'], 'debt_page');
-
-        // Total Unpaid Company Debts KPI
-        $totalUnpaidCompanyDebts = CompanyDebt::where('status', 'belum_lunas')
+        // Total Unpaid Company Debts KPI + Badge Count (1 query)
+        $debtKpi = CompanyDebt::where('status', 'belum_lunas')
             ->when($this->filter_project_id, fn($q) => $q->where('project_id', $this->filter_project_id))
-            ->selectRaw('SUM(amount - paid_amount) as total_unpaid')
-            ->value('total_unpaid') ?? 0;
-
-        $totalUnpaidCompanyDebtsCount = CompanyDebt::where('status', 'belum_lunas')
-            ->when($this->filter_project_id, fn($q) => $q->where('project_id', $this->filter_project_id))
-            ->count();
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(amount - paid_amount), 0) as total_unpaid')
+            ->first();
+        $totalUnpaidCompanyDebts = (float) ($debtKpi->total_unpaid ?? 0);
+        $totalUnpaidCompanyDebtsCount = (int) ($debtKpi->total_count ?? 0);
 
         // TOTAL HUTANG PERUSAHAAN = Toko + Upah Worker + Komisi Penjual + Utang Sub-kon/Vendor/Luar Proyek
         $totalCompanyPayables = $totalUnpaidMaterialBills + $totalUnpaidWorkerWages + $totalUnpaidCommissions + $totalUnpaidCompanyDebts;
 
-        // 5. Global Settled History Collection (Tab 5: Riwayat Lunas Global)
-        $settledHistory = collect();
+        // 6. Global Settled History Collection (only queried when Tab Riwayat Lunas is active!)
+        if ($this->activeTab === 'settled_history') {
+            $settledHistory = collect();
 
         // Material Purchases Lunas
         $mats = WeeklyMaterialPurchase::with(['project', 'unit', 'worker', 'pengawas', 'payer'])
@@ -1517,19 +1551,22 @@ class Index extends Component
         $perPage = 10;
         $currentPageItems = $settledHistorySorted->slice(($hisPage - 1) * $perPage, $perPage)->values();
 
-        $paginatedSettledHistory = new LengthAwarePaginator(
-            $currentPageItems,
-            $settledHistorySorted->count(),
-            $perPage,
-            $hisPage,
-            [
-                'path' => LengthAwarePaginator::resolveCurrentPath(),
-                'pageName' => 'his_page',
-            ]
-        );
+            $paginatedSettledHistory = new LengthAwarePaginator(
+                $currentPageItems,
+                $settledHistorySorted->count(),
+                $perPage,
+                $hisPage,
+                [
+                    'path' => LengthAwarePaginator::resolveCurrentPath(),
+                    'pageName' => 'his_page',
+                ]
+            );
+        } else {
+            $paginatedSettledHistory = $emptyPaginator('his_page');
+        }
 
-        $availableUnits = $this->new_project_id ? Unit::where('project_id', $this->new_project_id)->orderBy('code')->get() : collect();
-        $commAvailableUnits = $this->comm_project_id ? Unit::where('project_id', $this->comm_project_id)->orderBy('code')->get() : collect();
+        $availableUnits = $this->new_project_id ? Unit::where('project_id', $this->new_project_id)->orderBy('code')->get(['id', 'project_id', 'code']) : collect();
+        $commAvailableUnits = $this->comm_project_id ? Unit::where('project_id', $this->comm_project_id)->orderBy('code')->get(['id', 'project_id', 'code']) : collect();
 
         return view('livewire.payables.index', [
             'materialBills' => $materialBills,
@@ -1544,12 +1581,16 @@ class Index extends Component
             'availableUnits' => $availableUnits,
             'commAvailableUnits' => $commAvailableUnits,
             'totalUnpaidMaterialBills' => $totalUnpaidMaterialBills,
+            'totalUnpaidMaterialBillsCount' => $totalUnpaidMaterialBillsCount,
             'totalUnpaidWorkerWages' => $totalUnpaidWorkerWages,
+            'totalUnpaidWorkerWagesCount' => $totalUnpaidWorkerWagesCount,
             'totalUnpaidCommissions' => $totalUnpaidCommissions,
+            'totalUnpaidCommissionsCount' => $totalUnpaidCommissionsCount,
             'totalUnpaidCompanyDebts' => $totalUnpaidCompanyDebts,
             'totalUnpaidCompanyDebtsCount' => $totalUnpaidCompanyDebtsCount,
             'totalCompanyPayables' => $totalCompanyPayables,
             'totalCompanyReceivables' => $totalCompanyReceivables,
+            'totalCompanyReceivablesCount' => $totalCompanyReceivablesCount,
             'showCreateBillModal' => $this->showCreateBillModal,
         ])->layout('components.layouts.app', ['title' => 'Hutang & Piutang Perusahaan']);
     }

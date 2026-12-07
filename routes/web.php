@@ -49,6 +49,7 @@ Route::get('/verify-project-sales-profit/{id}', [\App\Http\Controllers\ProjectRe
 Route::get('/verify-spjb/{id}', [DocumentPdfController::class, 'verifySpjb'])->name('verify.spjb');
 Route::get('/verify-worker-spk/{id}', [\App\Http\Controllers\WorkerSpkController::class, 'verify'])->name('verify.worker-spk');
 Route::get('/verify-offer-letter/{uuid}', [\App\Http\Controllers\OfferLetterPdfController::class, 'verify'])->name('verify.offer-letter');
+Route::get('/verify-unit-refund/{uuid}', [\App\Http\Controllers\UnitRefundPdfController::class, 'verify'])->name('verify.unit-refund');
 Route::get('/verify-employee-salary/{uuid}', [\App\Http\Controllers\EmployeeSalarySlipController::class, 'verify'])->name('verify.employee-salary');
 Route::get('/verify-payment-receipt/{type}/{id}', [\App\Http\Controllers\PaymentReceiptController::class, 'verify'])->name('verify.payment-receipt');
 
@@ -96,6 +97,8 @@ Route::middleware(['auth', \App\Http\Middleware\EnsureUserIsActive::class])->gro
     Route::get('/documents/{id}/spjb-pdf', [DocumentPdfController::class, 'streamSpjbPdf'])->name('documents.spjb-pdf');
     Route::get('/offer-letters', \App\Livewire\OfferLetters\Index::class)->name('offer-letters.index');
     Route::get('/offer-letters/{uuid}/pdf', [\App\Http\Controllers\OfferLetterPdfController::class, 'streamPdf'])->name('offer-letters.pdf');
+    Route::get('/unit-refunds', \App\Livewire\UnitRefunds\Index::class)->name('unit-refunds.index');
+    Route::get('/unit-refunds/{uuid}/pdf', [\App\Http\Controllers\UnitRefundPdfController::class, 'streamPdf'])->name('unit-refunds.pdf');
 
     // Keuangan & Pembayaran
     Route::get('/installments', InstallmentsIndex::class)->name('installments.index');

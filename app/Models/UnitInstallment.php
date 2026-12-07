@@ -59,7 +59,7 @@ class UnitInstallment extends Model
 
     public function getRemainingBalanceAttribute(): float
     {
-        if (in_array($this->status, ['lunas', 'konversi_cash'])) {
+        if (in_array($this->status, ['lunas', 'konversi_cash', 'dibatalkan'])) {
             return 0.0;
         }
 
@@ -81,30 +81,51 @@ class UnitInstallment extends Model
 
     public function getBuyerNameAttribute(): string
     {
-        if ($this->relationLoaded('officialDocument') && $this->officialDocument?->buyer_name) {
+        $docLoaded = $this->relationLoaded('officialDocument');
+        if ($docLoaded && $this->officialDocument?->buyer_name) {
             return $this->officialDocument->buyer_name;
         }
 
-        if ($this->relationLoaded('unit') && $this->unit) {
+        $unitLoaded = $this->relationLoaded('unit');
+        if ($unitLoaded && $this->unit) {
             return $this->unit->buyer_name;
         }
 
-        return $this->officialDocument()->value('buyer_name') 
-            ?? $this->unit()->first()?->buyer_name 
-            ?? 'Konsumen Pembeli';
+        if ($docLoaded && $unitLoaded) {
+            return 'Konsumen Pembeli';
+        }
+
+        $docName = $docLoaded ? null : $this->officialDocument()->value('buyer_name');
+        if ($docName) {
+            return $docName;
+        }
+
+        $unitName = $unitLoaded ? null : $this->unit()->first()?->buyer_name;
+
+        return $unitName ?? 'Konsumen Pembeli';
     }
 
     public function getBuyerPhoneAttribute(): ?string
     {
-        if ($this->relationLoaded('officialDocument') && $this->officialDocument?->buyer_contact) {
+        $docLoaded = $this->relationLoaded('officialDocument');
+        if ($docLoaded && $this->officialDocument?->buyer_contact) {
             return $this->officialDocument->buyer_contact;
         }
 
-        if ($this->relationLoaded('unit') && $this->unit) {
+        $unitLoaded = $this->relationLoaded('unit');
+        if ($unitLoaded && $this->unit) {
             return $this->unit->buyer_phone;
         }
 
-        return $this->officialDocument()->value('buyer_contact') 
-            ?? $this->unit()->first()?->buyer_phone;
+        if ($docLoaded && $unitLoaded) {
+            return null;
+        }
+
+        $docContact = $docLoaded ? null : $this->officialDocument()->value('buyer_contact');
+        if ($docContact) {
+            return $docContact;
+        }
+
+        return $unitLoaded ? null : $this->unit()->first()?->buyer_phone;
     }
 }

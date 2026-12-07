@@ -19,37 +19,59 @@ class Dashboard extends Component
     {
         $user = auth()->user();
 
-        // 1. Core KPIs
+        // 1. Core KPIs (batched aggregate queries instead of repeated full-table counts)
         $totalProjects = Project::where('status', 'aktif')->count();
-        $totalUnits = Unit::count();
-        $availableUnits = Unit::where('status', 'tersedia')->count();
-        $bookedUnits = Unit::whereIn('status', ['booked', 'booking', 'dibooking', 'menunggu_persetujuan'])->count();
-        $soldUnits = Unit::whereIn('status', ['terjual', 'disetujui', 'converted'])->count();
 
-        $pendingProposalsCount = PriceProposal::where('status', 'menunggu')->count();
-        $approvedProposalsCount = PriceProposal::where('status', 'disetujui')->count();
+        $unitStats = Unit::query()
+            ->selectRaw("
+                COUNT(*) as total_units,
+                SUM(CASE WHEN status = 'tersedia' THEN 1 ELSE 0 END) as available_units,
+                SUM(CASE WHEN status IN ('booked', 'booking', 'dibooking', 'menunggu_persetujuan') THEN 1 ELSE 0 END) as booked_units,
+                SUM(CASE WHEN status IN ('terjual', 'disetujui', 'converted') THEN 1 ELSE 0 END) as sold_units
+            ")
+            ->first();
+        $totalUnits = (int) ($unitStats->total_units ?? 0);
+        $availableUnits = (int) ($unitStats->available_units ?? 0);
+        $bookedUnits = (int) ($unitStats->booked_units ?? 0);
+        $soldUnits = (int) ($unitStats->sold_units ?? 0);
 
-        // 2. Financial Metrics
-        $totalCashIn = CashflowTransaction::where('type', 'masuk')->sum('amount');
-        $totalCashOut = CashflowTransaction::where('type', 'keluar')->sum('amount');
+        $proposalStats = PriceProposal::query()
+            ->selectRaw("
+                SUM(CASE WHEN status = 'menunggu' THEN 1 ELSE 0 END) as pending_count,
+                SUM(CASE WHEN status = 'disetujui' THEN 1 ELSE 0 END) as approved_count
+            ")
+            ->first();
+        $pendingProposalsCount = (int) ($proposalStats->pending_count ?? 0);
+        $approvedProposalsCount = (int) ($proposalStats->approved_count ?? 0);
+
+        // 2. Financial Metrics (1 query each for Cashflow & Bookings)
+        $cashStats = CashflowTransaction::query()
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN type = 'masuk' THEN amount ELSE 0 END), 0) as total_in,
+                COALESCE(SUM(CASE WHEN type = 'keluar' THEN amount ELSE 0 END), 0) as total_out
+            ")
+            ->first();
+        $totalCashIn = (float) ($cashStats->total_in ?? 0);
+        $totalCashOut = (float) ($cashStats->total_out ?? 0);
         $netCashflow = $totalCashIn - $totalCashOut;
 
-        $totalBookingAmount = Booking::sum('booking_amount');
-        $totalBookingsCount = Booking::count();
+        $bookingStats = Booking::query()
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(booking_amount), 0) as total_amount')
+            ->first();
+        $totalBookingAmount = (float) ($bookingStats->total_amount ?? 0);
+        $totalBookingsCount = (int) ($bookingStats->total_count ?? 0);
 
         // 3. Worker & Field Metrics
         $activeWorkersCount = Worker::where('status', 'active')->count();
 
-        // 4. Marketing Specific Metrics
-        $marketingDailyReportCount = 0;
-        $marketingHotDealsCount = 0;
-        if ($user->isMarketing()) {
-            $marketingDailyReportCount = DailyActivityReport::where('user_id', $user->id)->count();
-            $marketingHotDealsCount = DailyActivityReport::where('user_id', $user->id)->whereIn('lead_stage', DailyActivityReport::HOT_DEAL_STAGES)->count();
-        } else {
-            $marketingDailyReportCount = DailyActivityReport::count();
-            $marketingHotDealsCount = DailyActivityReport::whereIn('lead_stage', DailyActivityReport::HOT_DEAL_STAGES)->count();
-        }
+        // 4. Marketing Specific Metrics (1 aggregate query)
+        $hotStagesPlaceholders = implode(',', array_fill(0, count(DailyActivityReport::HOT_DEAL_STAGES), '?'));
+        $darQuery = DailyActivityReport::query()
+            ->when($user->isMarketing(), fn ($q) => $q->where('user_id', $user->id))
+            ->selectRaw("COUNT(*) as total_count, SUM(CASE WHEN lead_stage IN ({$hotStagesPlaceholders}) THEN 1 ELSE 0 END) as hot_count", DailyActivityReport::HOT_DEAL_STAGES)
+            ->first();
+        $marketingDailyReportCount = (int) ($darQuery->total_count ?? 0);
+        $marketingHotDealsCount = (int) ($darQuery->hot_count ?? 0);
 
         // 5. Recent Data Feeds
         $recentDailyReports = collect();
@@ -97,8 +119,12 @@ class Dashboard extends Component
             $chartKeluar[] = (float)$mKeluar;
         }
 
-        // 6. Monthly Cashflow Trend Chart Data (Last 6 Months) optimized in 1 batch query
-        $totalUnitsSellingPrice = Unit::where('category', '!=', 'infrastruktur')->with('project')->get()->sum(fn($u) => $u->total_price);
+        // Total Selling Price Inventory computed directly in SQL (no full Unit hydration)
+        $totalUnitsSellingPrice = (float) DB::table('units')
+            ->leftJoin('projects', 'units.project_id', '=', 'projects.id')
+            ->where('units.category', '!=', 'infrastruktur')
+            ->selectRaw('COALESCE(SUM(CASE WHEN units.hpp > 0 THEN units.hpp ELSE COALESCE(projects.base_price, 0) + COALESCE(units.excess_cost, 0) END), 0) as total_selling_price')
+            ->value('total_selling_price');
 
         // 7. Employee Salary Info for Non-Founder and Non-Admin Users
         $userSalary = null;

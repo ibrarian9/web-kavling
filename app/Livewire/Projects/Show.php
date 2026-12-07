@@ -664,12 +664,12 @@ class Show extends Component
             'creator',
             'assignments.user',
             'assignments.worker',
-            'units.proposals',
-            'units.officialDocument',
+            'payments.creator',
+            'payments.cashflowTransaction',
         ])->findOrFail($this->projectId);
 
-        // Fetch units for this project
-        $unitsQuery = Unit::with([
+        // Load all project units ONCE with required relations (reused for KPIs, filtered list, & $project->units)
+        $allUnits = Unit::with([
             'proposals' => function ($q) {
                 $q->latest();
             },
@@ -679,39 +679,31 @@ class Show extends Component
             'bookings',
             'assignments.worker',
             'activeAssignments.worker',
-        ])->where('project_id', $project->id);
+        ])->where('project_id', $project->id)->get();
 
+        $project->setRelation('units', $allUnits);
+
+        // Filter unitsList cleanly in memory from $allUnits (0 extra SQL queries)
+        $unitsList = $allUnits;
         if ($this->unitSearch) {
-            $search = '%' . trim($this->unitSearch) . '%';
-            $unitsQuery->where(function ($q) use ($search) {
-                $q->where('code', 'like', $search)
-                  ->orWhere('category', 'like', $search)
-                  ->orWhere('type', 'like', $search)
-                  ->orWhereHas('officialDocument', function ($docQ) use ($search) {
-                      $docQ->where('buyer_name', 'like', $search);
-                  });
+            $needle = strtolower(trim($this->unitSearch));
+            $unitsList = $unitsList->filter(function ($u) use ($needle) {
+                return str_contains(strtolower((string) $u->code), $needle)
+                    || str_contains(strtolower((string) $u->category), $needle)
+                    || str_contains(strtolower((string) $u->type), $needle)
+                    || str_contains(strtolower((string) ($u->officialDocument?->buyer_name ?? '')), $needle);
             });
         }
 
         if ($this->statusFilter) {
-            $unitsQuery->where('status', $this->statusFilter);
+            $unitsList = $unitsList->where('status', $this->statusFilter);
         }
 
         if ($this->typeFilter) {
-            $unitsQuery->where(function ($q) {
-                $q->where('category', $this->typeFilter)->orWhere('type', $this->typeFilter);
-            });
+            $unitsList = $unitsList->filter(fn ($u) => $u->category === $this->typeFilter || $u->type === $this->typeFilter);
         }
 
-        $allUnits = Unit::with([
-            'proposals',
-            'officialDocument.proposal',
-            'installment.payments',
-            'activeBooking',
-            'bookings',
-            'assignments.worker',
-            'activeAssignments.worker',
-        ])->where('project_id', $project->id)->get();
+        $unitsList = $unitsList->values();
 
         // Calculate Project Financial Metrics
         $totalUnits = $allUnits->count();
@@ -731,6 +723,15 @@ class Show extends Component
         $isMarketing = $authUser && $authUser->isMarketing();
         $dealtUnitIds = $isMarketing ? $authUser->dealtUnitIds() : [];
         $unitPerformances = [];
+
+        $manualInvoiceSumsByUnit = $allUnits->isNotEmpty()
+            ? \App\Models\ManualInvoice::whereIn('unit_id', $allUnits->pluck('id'))
+                ->where('status', 'lunas')
+                ->where('type', 'masuk')
+                ->selectRaw('unit_id, SUM(amount) as total_paid')
+                ->groupBy('unit_id')
+                ->pluck('total_paid', 'unit_id')
+            : collect();
 
         foreach ($allUnits as $unit) {
             $hpp = (float)$unit->hpp;
@@ -755,8 +756,8 @@ class Show extends Component
                 $sellingPrice = (float)$prop->proposed_price;
             }
 
-            // Get buyer name & booking paid amount if no installment
-            $booking = Booking::where('unit_id', $unit->id)->latest()->first();
+            // Get buyer name & booking paid amount from already eager-loaded bookings (0 queries)
+            $booking = $unit->bookings->sortByDesc('id')->first();
             if ($booking) {
                 if ($buyerName === '-') {
                     $buyerName = $booking->buyer_name;
@@ -773,12 +774,8 @@ class Show extends Component
                 $buyerName = $unit->officialDocument->buyer_name;
             }
 
-            // Include Manual Invoice payments linked to unit
-            $manualInvoicePaid = \App\Models\ManualInvoice::where('unit_id', $unit->id)
-                ->where('status', 'lunas')
-                ->where('type', 'masuk')
-                ->sum('amount');
-            $paidAmount += (float) $manualInvoicePaid;
+            // Include pre-aggregated Manual Invoice payments linked to unit (0 queries)
+            $paidAmount += (float) ($manualInvoiceSumsByUnit[$unit->id] ?? 0);
 
             $remainingAmount = max(0, $sellingPrice - $paidAmount);
             $profit = 0;
@@ -829,8 +826,6 @@ class Show extends Component
 
         $occupancyRate = $commercialCount > 0 ? round(($soldUnits / $commercialCount) * 100, 1) : 0;
 
-        $unitsList = $unitsQuery->get();
-
         // Project Cashflow Transactions
         $cashflowTransactions = CashflowTransaction::with('creator')
             ->where('project_id', $project->id)
@@ -838,16 +833,16 @@ class Show extends Component
             ->latest('id')
             ->get();
 
+        CashflowTransaction::preloadReferenceReceiptPaths($cashflowTransactions);
+
         $cashflowMasuk = $cashflowTransactions->where('type', 'masuk')->sum('amount');
         $cashflowKeluar = $cashflowTransactions->where('type', 'keluar')->sum('amount');
         $cashflowNet = $cashflowMasuk - $cashflowKeluar;
 
-        // Project Payments List
-        $projectPaymentsList = $project->payments()
-            ->with(['creator', 'cashflowTransaction'])
-            ->latest('payment_date')
-            ->latest('id')
-            ->get();
+        // Project Payments List (reused from already eager-loaded $project->payments, 0 extra queries)
+        $projectPaymentsList = $project->payments
+            ->sortByDesc(fn ($p) => ($p->payment_date ? $p->payment_date->format('Y-m-d') : '0000-00-00') . '_' . str_pad((string) $p->id, 10, '0', STR_PAD_LEFT))
+            ->values();
 
         $fullyPaidUnitsCount = 0;
         $installmentUnitsCount = 0;

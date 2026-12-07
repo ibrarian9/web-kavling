@@ -311,6 +311,8 @@ class Index extends Component
                 $sourceMenu = 'Menu Detail Proyek (Lahan & Operasional)';
             } elseif ($t->reference_type === \App\Models\WorkerSalaryPayment::class) {
                 $sourceMenu = 'Menu Penggajian Pekerja / Detail Unit';
+            } elseif ($t->reference_type === \App\Models\UnitRefund::class) {
+                $sourceMenu = 'Menu Refund Unit & Surat Refund';
             }
         } else {
             $descLower = strtolower($t->description ?? '');
@@ -413,6 +415,18 @@ class Index extends Component
                     ];
                     $inputtedBy['name'] = $sp->creator->name ?? $inputtedBy['name'];
                     $approvedBy['notes'] = 'Penggajian pekerja lapangan dikonfirmasi & dibayarkan';
+                }
+            } elseif ($t->reference_type === \App\Models\UnitRefund::class) {
+                $rf = \App\Models\UnitRefund::with(['unit', 'creator'])->find($t->reference_id);
+                if ($rf) {
+                    $referenceDetail = [
+                        'type' => 'Refund Pembatalan Unit',
+                        'number' => $rf->refund_number,
+                        'recipient' => $rf->buyer_name,
+                        'creator' => $rf->creator->name ?? 'Admin/Founder',
+                    ];
+                    $inputtedBy['name'] = $rf->creator->name ?? $inputtedBy['name'];
+                    $approvedBy['notes'] = 'Pengembalian dana refund Unit ' . ($rf->unit->code ?? '-') . ' (' . $rf->refund_method . ')';
                 }
             }
         }
@@ -600,19 +614,30 @@ class Index extends Component
         }
 
         $transactions = (clone $query)->latest('transaction_date')->latest('id')->paginate(12);
-        $projects = Project::orderBy('name')->get();
-        $availableUnits = ($this->filter_project_id && $this->filter_project_id !== 'non_project') 
-            ? Unit::where('project_id', $this->filter_project_id)->get() 
-            : Unit::all();
+        CashflowTransaction::preloadReferenceReceiptPaths($transactions->getCollection());
 
-        // Global Statistics
-        $globalMasuk = CashflowTransaction::where('type', 'masuk')->sum('amount');
-        $globalKeluar = CashflowTransaction::where('type', 'keluar')->sum('amount');
+        $projects = Project::orderBy('name')->get(['id', 'name']);
+        $availableUnits = ($this->view_mode === 'unit' || $this->filter_unit_id)
+            ? (($this->filter_project_id && $this->filter_project_id !== 'non_project')
+                ? Unit::where('project_id', $this->filter_project_id)->orderBy('code')->get(['id', 'project_id', 'code'])
+                : Unit::orderBy('code')->get(['id', 'project_id', 'code']))
+            : collect();
+
+        // Global Statistics (1 aggregate query)
+        $globalSums = CashflowTransaction::query()
+            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'masuk' THEN amount ELSE 0 END), 0) as total_masuk, COALESCE(SUM(CASE WHEN type = 'keluar' THEN amount ELSE 0 END), 0) as total_keluar")
+            ->first();
+        $globalMasuk = (float) ($globalSums->total_masuk ?? 0);
+        $globalKeluar = (float) ($globalSums->total_keluar ?? 0);
         $globalNet = $globalMasuk - $globalKeluar;
 
-        // Current Filter Statistics
-        $filteredMasuk = (clone $query)->where('type', 'masuk')->sum('amount');
-        $filteredKeluar = (clone $query)->where('type', 'keluar')->sum('amount');
+        // Current Filter Statistics (1 aggregate query)
+        $filteredSums = (clone $query)
+            ->setEagerLoads([])
+            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'masuk' THEN amount ELSE 0 END), 0) as total_masuk, COALESCE(SUM(CASE WHEN type = 'keluar' THEN amount ELSE 0 END), 0) as total_keluar")
+            ->first();
+        $filteredMasuk = (float) ($filteredSums->total_masuk ?? 0);
+        $filteredKeluar = (float) ($filteredSums->total_keluar ?? 0);
         $filteredNet = $filteredMasuk - $filteredKeluar;
 
         // Breakdown per project optimized with 1 batch query
@@ -698,14 +723,14 @@ class Index extends Component
         }
 
         // 2. Category Breakdown Kas Masuk (Sales & Income Breakdown)
-        $masukCategories = (clone $query)->where('type', 'masuk')
+        $masukCategories = (clone $query)->setEagerLoads([])->where('type', 'masuk')
             ->selectRaw('category, sum(amount) as total_amount')
             ->groupBy('category')
             ->orderByDesc('total_amount')
             ->get();
 
         // 3. Category Breakdown Kas Keluar (Costs & Expenses Breakdown)
-        $keluarCategories = (clone $query)->where('type', 'keluar')
+        $keluarCategories = (clone $query)->setEagerLoads([])->where('type', 'keluar')
             ->selectRaw('category, sum(amount) as total_amount')
             ->groupBy('category')
             ->orderByDesc('total_amount')

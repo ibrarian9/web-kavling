@@ -3,6 +3,25 @@
     <!-- Top Navigation, Header & Metric Cards -->
     @include('livewire.units.partials.header-actions')
 
+    @if(auth()->user()->isAdminOrFounder() && $unit->refunds->isNotEmpty())
+        <div class="rounded-2xl bg-rose-50/80 border border-rose-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0">
+                <p class="text-xs font-extrabold text-rose-900">Riwayat Surat Refund Unit ({{ $unit->refunds->count() }})</p>
+                <p class="text-[11px] text-rose-700 mt-0.5 truncate">
+                    Terakhir: <span class="font-mono font-bold">{{ $unit->refunds->first()->refund_number }}</span> ({{ $unit->refunds->first()->buyer_name }} - Rp {{ number_format((float) $unit->refunds->first()->refund_amount, 0, ',', '.') }})
+                </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                <x-button variant="pdf" size="xs" icon="pdf" wire:click="openViewerModal('pdf', '{{ route('unit-refunds.pdf', $unit->refunds->first()->uuid) }}', 'Surat Refund Unit - {{ $unit->refunds->first()->refund_number }}')">
+                    <span>Lihat Surat Refund Terakhir</span>
+                </x-button>
+                <a href="{{ route('unit-refunds.index', ['search' => $unit->code]) }}" wire:navigate class="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold transition">
+                    Semua Riwayat
+                </a>
+            </div>
+        </div>
+    @endif
+
     <!-- Main Grid Structure: Left Column (Physical & Workers) & Right Column (Sales, Installment, Expenses) -->
     @if(auth()->user()->isAdmin())
         <!-- Administrator View: Clean Specs & Worker Management Grid -->

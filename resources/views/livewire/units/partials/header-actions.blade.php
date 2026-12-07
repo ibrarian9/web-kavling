@@ -63,6 +63,17 @@
                 </div>
             @endif
 
+            <!-- Tombol Langsung Buat Surat Refund Unit (Founder, Admin, Supervisor) -->
+            @if(auth()->user()->isAdminOrFounder() && $unit->category !== 'infrastruktur' && $unit->status !== 'infrastruktur' && $unit->status !== 'tersedia')
+                <a href="{{ route('unit-refunds.index', ['refundUnit' => $unit->id]) }}"
+                   wire:navigate
+                   title="Proses Refund Unit & Buat Surat Refund PDF"
+                   class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition inline-flex items-center gap-1.5 shadow-2xs shrink-0">
+                    <svg class="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                    <span>Refund Unit</span>
+                </a>
+            @endif
+
             <!-- Unit Management Action Group (Edit & Delete) -->
             @if(auth()->user()->isFounder() || auth()->user()->isFinance() || auth()->user()->isAdmin())
                 <div class="inline-flex rounded-xl shadow-2xs border border-slate-200 overflow-hidden bg-white divide-x divide-slate-100 shrink-0">

@@ -47,11 +47,27 @@ class ExternalProject extends Model
 
     public function getTotalMaterialCostAttribute(): float
     {
+        if (array_key_exists('materials_sum_total_price', $this->attributes)) {
+            return (float) ($this->attributes['materials_sum_total_price'] ?? 0);
+        }
+
+        if ($this->relationLoaded('materials')) {
+            return (float) $this->materials->sum('total_price');
+        }
+
         return (float) $this->materials()->sum('total_price');
     }
 
     public function getTotalWageCostAttribute(): float
     {
+        if (array_key_exists('worker_wages_sum_amount', $this->attributes)) {
+            return (float) ($this->attributes['worker_wages_sum_amount'] ?? 0);
+        }
+
+        if ($this->relationLoaded('workerWages')) {
+            return (float) $this->workerWages->sum('amount');
+        }
+
         return (float) $this->workerWages()->sum('amount');
     }
 

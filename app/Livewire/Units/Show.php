@@ -242,6 +242,9 @@ class Show extends Component
             'installment.payments.creator',
             'activeBooking.creator',
             'bookings.creator',
+            'activeAssignments.worker',
+            'assignments',
+            'refunds',
         ])->findOrFail($this->unitId);
 
         $unitAssignments = WorkerAssignment::with(['worker', 'user'])
@@ -366,7 +369,10 @@ class Show extends Component
             })->values();
         }
 
-        $allWorkers = Worker::where('status', 'active')->orderBy('name')->get();
+        $needsWorkers = $this->showWorkerModal || $this->showPayrollSetupModal || $this->showMaterialModal;
+        $allWorkers = $needsWorkers
+            ? Worker::where('status', 'active')->orderBy('name')->get()
+            : collect();
 
         $commissionsQuery = UnitCommission::with(['payments.creator', 'marketing', 'creator'])
             ->where('unit_id', $unit->id);

@@ -267,10 +267,17 @@ class Index extends Component
             $this->applyDatePeriodFilter($query, 'issued_at');
         }
 
-        $documents = $query->latest('id')->paginate(10);
-        $projects = \App\Models\Project::orderBy('name')->get();
-        $allUnits = \App\Models\Unit::with('project')->orderBy('code')->get();
-        $totalValue = (float) $query->get()->sum(fn ($doc) => $doc->proposal->proposed_price ?? $doc->unit->final_selling_price ?? 0);
+        $documents = (clone $query)->latest('id')->paginate(10);
+        $projects = \App\Models\Project::orderBy('name')->get(['id', 'name']);
+        $allUnits = $this->showGenerateModal
+            ? \App\Models\Unit::with('project:id,name')->orderBy('code')->get()
+            : collect();
+        $totalValue = (float) (clone $query)
+            ->setEagerLoads([])
+            ->leftJoin('price_proposals', 'official_documents.price_proposal_id', '=', 'price_proposals.id')
+            ->leftJoin('units', 'official_documents.unit_id', '=', 'units.id')
+            ->selectRaw('COALESCE(SUM(COALESCE(price_proposals.proposed_price, units.final_selling_price, 0)), 0) as total_val')
+            ->value('total_val');
 
         return view('livewire.documents.index', [
             'documents' => $documents,

@@ -450,8 +450,10 @@ class Index extends Component
 
         $proposals = $query->latest()->paginate(10);
 
-        $projects = \App\Models\Project::orderBy('name')->get();
-        $availableUnits = Unit::with('project')->where('status', 'tersedia')->where('category', '!=', 'infrastruktur')->orderBy('code')->get();
+        $projects = \App\Models\Project::orderBy('name')->get(['id', 'name']);
+        $availableUnits = $this->showCreateModal
+            ? Unit::with('project:id,name')->where('status', 'tersedia')->where('category', '!=', 'infrastruktur')->orderBy('code')->get()
+            : collect();
 
         return view('livewire.proposals.index', [
             'proposals' => $proposals,
