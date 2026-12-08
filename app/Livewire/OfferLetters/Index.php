@@ -440,7 +440,8 @@ class Index extends Component
         $totalAmount = array_sum(array_column($preparedItems, 'price'));
         $isUpdate = (bool) $this->editingId;
 
-        $savedOffer = DB::transaction(function () use ($user, $preparedItems, $totalAmount, $isUpdate) {
+        $persistOffer = function () use ($user, $preparedItems, $totalAmount, $isUpdate) {
+            return DB::transaction(function () use ($user, $preparedItems, $totalAmount, $isUpdate) {
             $payload = [
                 'document_title' => trim($this->document_title),
                 'category' => trim($this->category),
@@ -474,7 +475,12 @@ class Index extends Component
             $offer->items()->createMany($preparedItems);
 
             return $offer;
-        });
+            });
+        };
+
+        $savedOffer = $isUpdate
+            ? $persistOffer()
+            : \App\Services\LetterNumberService::withLock($this->letter_date, $persistOffer);
 
         ActivityLogger::log(
             $isUpdate ? 'UPDATE_OFFER_LETTER' : 'CREATE_OFFER_LETTER',

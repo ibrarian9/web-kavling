@@ -5,16 +5,26 @@ namespace App\Http\Controllers;
 use App\Models\OfficialDocument;
 use App\Services\ActivityLogger;
 use App\Services\LetterNumberService;
+use App\Support\QrCodeHelper;
+use App\Support\VerificationToken;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
+use Illuminate\Http\Request;
 
 class DocumentPdfController extends Controller
 {
     public function streamPdf($id)
     {
+        $user = auth()->user();
+        if (!$user || $user->isAdmin() || $user->isPengawasProject()) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki hak akses mencetak dokumen SPP.');
+        }
+
         $doc = OfficialDocument::with(['unit.project', 'proposal.approvals.approver', 'proposal.proposer', 'issuer'])->findOrFail($id);
 
-        $verifyUrl = route('verify.document', $doc->id);
+        $verifyUrl = route('verify.document', [
+            'id' => $doc->id,
+            't' => VerificationToken::make('official-document', $doc->id),
+        ]);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
 
         $pdf = Pdf::setOptions([
@@ -42,6 +52,11 @@ class DocumentPdfController extends Controller
 
     public function streamSpjbPdf($id)
     {
+        $user = auth()->user();
+        if (!$user || $user->isAdmin() || $user->isPengawasProject()) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki hak akses mencetak dokumen SPJB.');
+        }
+
         $doc = OfficialDocument::with(['unit.project', 'proposal.approvals.approver', 'proposal.proposer', 'issuer'])->findOrFail($id);
 
         $unit = $doc->unit;
@@ -56,7 +71,10 @@ class DocumentPdfController extends Controller
 
         $terbilang = ucfirst(trim($this->terbilang((int)$agreedPrice))) . ' Rupiah';
 
-        $verifyUrl = route('verify.spjb', $doc->id);
+        $verifyUrl = route('verify.spjb', [
+            'id' => $doc->id,
+            't' => VerificationToken::make('spjb', $doc->id),
+        ]);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
 
         $pdf = Pdf::setOptions([
@@ -92,8 +110,10 @@ class DocumentPdfController extends Controller
         ]);
     }
 
-    public function verifySpjb($id)
+    public function verifySpjb(Request $request, $id)
     {
+        VerificationToken::verifyOrAbort($request, 'spjb', (int) $id);
+
         $doc = OfficialDocument::with(['unit.project', 'proposal.approvals.approver', 'issuer'])->findOrFail($id);
 
         $unit = $doc->unit;
@@ -116,17 +136,7 @@ class DocumentPdfController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     private function terbilang($number)

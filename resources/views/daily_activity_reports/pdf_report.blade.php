@@ -285,7 +285,7 @@
                     <td>
                         <strong style="color: #000000;">{{ $rep->user->name ?? 'Marketing' }}</strong>
                         <div style="font-size: 8.5px; color: #333333; font-family: monospace;">
-                            HP: {{ $rep->user->phone_number ?? '-' }}
+                            HP: {{ $rep->user->phone ?? '-' }}
                         </div>
                     </td>
                     <td>

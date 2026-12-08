@@ -6,6 +6,8 @@ use App\Models\CashflowTransaction;
 use App\Models\Project;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
+use App\Support\VerificationToken;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -15,7 +17,7 @@ class CashflowReportController extends Controller
     public function exportPdf(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->isAdminOrFounder() && !$user->isFinance())) {
+        if (!$user || (!$user->isSuperAdmin() && !$user->isFinance())) {
             abort(403, 'Akses ditolak. Anda tidak memiliki hak akses mengunduh laporan arus kas.');
         }
 
@@ -41,17 +43,16 @@ class CashflowReportController extends Controller
         if ($unitId) {
             $unit = Unit::with('project')->find($unitId);
             if ($unit) {
-                $query->where(function ($q) use ($unit) {
-                    $q->where('description', 'like', '%' . $unit->code . '%');
-                });
+                $query->forUnit($unit);
             }
         }
 
         if ($month) {
             $parts = explode('-', $month);
-            if (count($parts) === 2) {
-                $query->whereYear('transaction_date', $parts[0])
-                      ->whereMonth('transaction_date', $parts[1]);
+            if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1])) {
+                $mStart = \Carbon\Carbon::createFromDate((int) $parts[0], (int) $parts[1], 1)->startOfMonth()->toDateString();
+                $mEnd = \Carbon\Carbon::createFromDate((int) $parts[0], (int) $parts[1], 1)->endOfMonth()->toDateString();
+                $query->whereBetween('transaction_date', [$mStart, $mEnd]);
             }
         }
 
@@ -60,12 +61,17 @@ class CashflowReportController extends Controller
         $totalKeluar = (clone $query)->where('type', 'keluar')->sum('amount');
         $netCashflow = $totalMasuk - $totalKeluar;
 
+        $cfToken = VerificationToken::make(
+            'cashflow',
+            VerificationToken::cashflowIdentifier($viewMode, $projectId, $unitId, $month)
+        );
         $verifyUrl = route('verify.cashflow', array_filter([
             'view_mode' => $viewMode,
             'project_id' => $projectId,
             'unit_id' => $unitId,
             'month' => $month,
-        ]));
+            't' => $cfToken,
+        ], fn ($v) => $v !== null && $v !== ''));
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
 
         $pdf = Pdf::setOption([
@@ -99,24 +105,13 @@ class CashflowReportController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-            // Fallback to local SVG
-        }
-
-        $svg = \SimpleSoftwareIO\QrCode\Facades\QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     public function exportExcel(Request $request): StreamedResponse
     {
         $user = auth()->user();
-        if (!$user || (!$user->isAdminOrFounder() && !$user->isFinance())) {
+        if (!$user || (!$user->isSuperAdmin() && !$user->isFinance())) {
             abort(403, 'Akses ditolak. Anda tidak memiliki hak akses mengunduh laporan arus kas.');
         }
 
@@ -134,17 +129,16 @@ class CashflowReportController extends Controller
         if ($unitId) {
             $unit = Unit::find($unitId);
             if ($unit) {
-                $query->where(function ($q) use ($unit) {
-                    $q->where('description', 'like', '%' . $unit->code . '%');
-                });
+                $query->forUnit($unit);
             }
         }
 
         if ($month) {
             $parts = explode('-', $month);
-            if (count($parts) === 2) {
-                $query->whereYear('transaction_date', $parts[0])
-                      ->whereMonth('transaction_date', $parts[1]);
+            if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1])) {
+                $mStart = \Carbon\Carbon::createFromDate((int) $parts[0], (int) $parts[1], 1)->startOfMonth()->toDateString();
+                $mEnd = \Carbon\Carbon::createFromDate((int) $parts[0], (int) $parts[1], 1)->endOfMonth()->toDateString();
+                $query->whereBetween('transaction_date', [$mStart, $mEnd]);
             }
         }
 

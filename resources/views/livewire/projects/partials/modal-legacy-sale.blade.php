@@ -47,11 +47,11 @@
                 <div class="grid grid-cols-3 gap-2 pt-1">
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1 text-[10px]">Lebar (m)</label>
-                        <input type="number" step="0.1" wire:model.live="legacy_land_width" class="input-clean w-full font-mono text-center">
+                        <input type="number" step="0.1" wire:model.live.debounce.350ms="legacy_land_width" class="input-clean w-full font-mono text-center">
                     </div>
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1 text-[10px]">Panjang (m)</label>
-                        <input type="number" step="0.1" wire:model.live="legacy_land_length" class="input-clean w-full font-mono text-center">
+                        <input type="number" step="0.1" wire:model.live.debounce.350ms="legacy_land_length" class="input-clean w-full font-mono text-center">
                     </div>
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1 text-[10px]">Luas Tanah</label>

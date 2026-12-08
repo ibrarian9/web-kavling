@@ -553,14 +553,14 @@
                             <label class="block font-semibold text-slate-700 mb-1.5 text-[11px] uppercase tracking-wider truncate" title="Panjang Tanah (meter)">
                                 Panjang (m) <span class="text-rose-500">*</span>
                             </label>
-                            <input type="number" step="0.01" min="0.1" wire:model.live="land_length" placeholder="10" required class="input-clean w-full h-10 font-mono font-semibold text-xs text-center">
+                            <input type="number" step="0.01" min="0.1" wire:model.live.debounce.350ms="land_length" placeholder="10" required class="input-clean w-full h-10 font-mono font-semibold text-xs text-center">
                             @error('land_length') <span class="text-rose-500 text-[10px] mt-1 block font-semibold">{{ $message }}</span> @enderror
                         </div>
                         <div>
                             <label class="block font-semibold text-slate-700 mb-1.5 text-[11px] uppercase tracking-wider truncate" title="Lebar Tanah (meter)">
                                 Lebar (m) <span class="text-rose-500">*</span>
                             </label>
-                            <input type="number" step="0.01" min="0.1" wire:model.live="land_width" placeholder="10" required class="input-clean w-full h-10 font-mono font-semibold text-xs text-center">
+                            <input type="number" step="0.01" min="0.1" wire:model.live.debounce.350ms="land_width" placeholder="10" required class="input-clean w-full h-10 font-mono font-semibold text-xs text-center">
                             @error('land_width') <span class="text-rose-500 text-[10px] mt-1 block font-semibold">{{ $message }}</span> @enderror
                         </div>
                         <div>

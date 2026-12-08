@@ -54,11 +54,11 @@
                 <div class="grid grid-cols-3 gap-2 sm:gap-3">
                     <div>
                         <label class="block font-bold text-slate-700 uppercase mb-1 text-[10px] sm:text-xs">Lebar (m) *</label>
-                        <input type="number" step="0.01" wire:model.live="land_width" required class="input-clean w-full font-mono font-bold">
+                        <input type="number" step="0.01" wire:model.live.debounce.350ms="land_width" required class="input-clean w-full font-mono font-bold">
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 uppercase mb-1 text-[10px] sm:text-xs">Panjang (m) *</label>
-                        <input type="number" step="0.01" wire:model.live="land_length" required class="input-clean w-full font-mono font-bold">
+                        <input type="number" step="0.01" wire:model.live.debounce.350ms="land_length" required class="input-clean w-full font-mono font-bold">
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 uppercase mb-1 text-[10px] sm:text-xs">Luas (m²) *</label>

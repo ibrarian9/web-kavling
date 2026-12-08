@@ -11,6 +11,20 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable, HasRoles;
 
+    /**
+     * Per-instance memoization for dealtUnitIds() to avoid repeated 4-table queries in loops.
+     *
+     * @var array<int>|null
+     */
+    protected ?array $dealtUnitIdsCache = null;
+
+    /**
+     * Per-instance memoization for assignedProjectIds() (pengawas_project scoping).
+     *
+     * @var array<int>|null
+     */
+    protected ?array $assignedProjectIdsCache = null;
+
     protected $fillable = [
         'name',
         'email',
@@ -36,6 +50,12 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => OfficialDocument::clearCachedFounder());
+        static::deleted(fn () => OfficialDocument::clearCachedFounder());
     }
 
     public function isFounder(): bool
@@ -114,6 +134,10 @@ class User extends Authenticatable
      */
     public function dealtUnitIds(): array
     {
+        if ($this->dealtUnitIdsCache !== null) {
+            return $this->dealtUnitIdsCache;
+        }
+
         $fromReports = DailyActivityReport::where('user_id', $this->id)
             ->whereNotNull('unit_id')
             ->whereIn('lead_stage', DailyActivityReport::CLOSED_DEAL_STAGES)
@@ -134,12 +158,55 @@ class User extends Authenticatable
             ->pluck('unit_id')
             ->all();
 
-        return array_values(array_unique(array_map('intval', array_filter(array_merge(
+        return $this->dealtUnitIdsCache = array_values(array_unique(array_map('intval', array_filter(array_merge(
             $fromReports,
             $fromCommissions,
             $fromBookings,
             $fromProposals,
         )))));
+    }
+
+    public function clearDealtUnitIdsCache(): void
+    {
+        $this->dealtUnitIdsCache = null;
+    }
+
+    /**
+     * Collect all active assigned Project IDs for this user (used to scope pengawas_project).
+     *
+     * @return array<int>
+     */
+    public function assignedProjectIds(): array
+    {
+        if ($this->assignedProjectIdsCache !== null) {
+            return $this->assignedProjectIdsCache;
+        }
+
+        return $this->assignedProjectIdsCache = WorkerAssignment::where('user_id', $this->id)
+            ->where('status', 'active')
+            ->pluck('project_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function canAccessProject(?int $projectId): bool
+    {
+        if (!$this->isPengawasProject()) {
+            return true;
+        }
+
+        return $projectId !== null && in_array((int) $projectId, $this->assignedProjectIds(), true);
+    }
+
+    public function refresh()
+    {
+        $this->dealtUnitIdsCache = null;
+        $this->assignedProjectIdsCache = null;
+
+        return parent::refresh();
     }
 
     public function hasDealtUnit(int $unitId): bool
@@ -149,6 +216,10 @@ class User extends Authenticatable
 
     public function canViewUnitExpensesFor(?Unit $unit = null): bool
     {
+        if ($this->isPengawasProject()) {
+            return $unit !== null && $this->canAccessProject($unit->project_id);
+        }
+
         if ($this->isMarketing()) {
             return $unit !== null && $this->hasDealtUnit($unit->id);
         }

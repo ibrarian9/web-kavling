@@ -4,7 +4,9 @@ namespace App\Livewire\Documents;
 
 use App\Models\OfficialDocument;
 use App\Services\ActivityLogger;
+use App\Services\LetterNumberService;
 use App\Traits\WithDatePeriodFilter;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -128,20 +130,24 @@ class Index extends Component
                 'buyer_contact' => 'required|string|max:255',
             ]);
 
-            $doc = OfficialDocument::findOrFail($this->editingDocumentId);
-            $unit = \App\Models\Unit::with('project', 'proposals')->findOrFail($this->selected_unit_id);
-            $proposal = $unit->proposals()->where('status', 'disetujui')->latest()->first();
+            $doc = DB::transaction(function () {
+                $doc = OfficialDocument::lockForUpdate()->findOrFail($this->editingDocumentId);
+                $unit = \App\Models\Unit::with('project', 'proposals')->findOrFail($this->selected_unit_id);
+                $proposal = $unit->proposals()->where('status', 'disetujui')->latest()->first();
 
-            $doc->update([
-                'unit_id' => $unit->id,
-                'price_proposal_id' => $proposal?->id ?? $doc->price_proposal_id,
-                'buyer_name' => $this->buyer_name,
-                'buyer_nik' => $this->buyer_nik ?: null,
-                'buyer_contact' => $this->buyer_contact,
-                'buyer_address' => $this->buyer_address ?: '-',
-                'seller_name' => $this->seller_name ?: null,
-                'seller_nik' => $this->seller_nik ?: null,
-            ]);
+                $doc->update([
+                    'unit_id' => $unit->id,
+                    'price_proposal_id' => $proposal?->id ?? $doc->price_proposal_id,
+                    'buyer_name' => $this->buyer_name,
+                    'buyer_nik' => $this->buyer_nik ?: null,
+                    'buyer_contact' => $this->buyer_contact,
+                    'buyer_address' => $this->buyer_address ?: '-',
+                    'seller_name' => $this->seller_name ?: null,
+                    'seller_nik' => $this->seller_nik ?: null,
+                ]);
+
+                return $doc;
+            });
 
             ActivityLogger::log('DOCUMENT_UPDATED', "Dokumen SPP {$doc->document_number} (ID #{$doc->id}) telah diperbarui oleh Founder.");
 
@@ -157,48 +163,54 @@ class Index extends Component
             'buyer_contact' => 'required|string|max:255',
         ]);
 
-        $unit = \App\Models\Unit::with('project', 'proposals')->findOrFail($this->selected_unit_id);
+        [$doc, $docNumber, $unitCode] = LetterNumberService::withLock(now(), function () {
+            return DB::transaction(function () {
+                $unit = \App\Models\Unit::with('project', 'proposals')->lockForUpdate()->findOrFail($this->selected_unit_id);
 
-        $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
-        $proposal = $unit->proposals()->where('status', 'disetujui')->latest()->first();
+                $docNumber = LetterNumberService::generate(LetterNumberService::CODE_SPP, now());
+                $proposal = $unit->proposals()->where('status', 'disetujui')->latest()->first();
 
-        if (!$proposal) {
-            $hppPrice = (float) $unit->hpp;
-            $proposedPrice = (float) $unit->final_selling_price;
-            $margin = $proposedPrice - $hppPrice;
+                if (!$proposal) {
+                    $hppPrice = (float) $unit->hpp;
+                    $proposedPrice = (float) $unit->final_selling_price;
+                    $margin = $proposedPrice - $hppPrice;
 
-            $proposal = \App\Models\PriceProposal::create([
-                'unit_id' => $unit->id,
-                'hpp_price' => $hppPrice,
-                'proposed_price' => $proposedPrice,
-                'margin' => $margin,
-                'is_below_hpp' => $proposedPrice < $hppPrice,
-                'discount_reason' => 'Penerbitan Dokumen Resmi SPP',
-                'proposed_by' => auth()->id(),
-                'status' => 'disetujui',
-                'notes' => 'Persetujuan otomatis penerbitan SPP & SPJB PDF',
-            ]);
-        }
+                    $proposal = \App\Models\PriceProposal::create([
+                        'unit_id' => $unit->id,
+                        'hpp_price' => $hppPrice,
+                        'proposed_price' => $proposedPrice,
+                        'margin' => $margin,
+                        'is_below_hpp' => $proposedPrice < $hppPrice,
+                        'discount_reason' => 'Penerbitan Dokumen Resmi SPP',
+                        'proposed_by' => auth()->id(),
+                        'status' => 'disetujui',
+                        'notes' => 'Persetujuan otomatis penerbitan SPP & SPJB PDF',
+                    ]);
+                }
 
-        $unit->update([
-            'status' => 'terjual',
-        ]);
+                $unit->update([
+                    'status' => 'terjual',
+                ]);
 
-        $doc = OfficialDocument::create([
-            'unit_id' => $unit->id,
-            'price_proposal_id' => $proposal->id,
-            'document_number' => $docNumber,
-            'buyer_name' => $this->buyer_name,
-            'buyer_nik' => $this->buyer_nik ?: null,
-            'buyer_contact' => $this->buyer_contact,
-            'buyer_address' => $this->buyer_address ?: '-',
-            'seller_name' => $this->seller_name ?: null,
-            'seller_nik' => $this->seller_nik ?: null,
-            'issued_by' => auth()->id(),
-            'issued_at' => now(),
-        ]);
+                $doc = OfficialDocument::create([
+                    'unit_id' => $unit->id,
+                    'price_proposal_id' => $proposal->id,
+                    'document_number' => $docNumber,
+                    'buyer_name' => $this->buyer_name,
+                    'buyer_nik' => $this->buyer_nik ?: null,
+                    'buyer_contact' => $this->buyer_contact,
+                    'buyer_address' => $this->buyer_address ?: '-',
+                    'seller_name' => $this->seller_name ?: null,
+                    'seller_nik' => $this->seller_nik ?: null,
+                    'issued_by' => auth()->id(),
+                    'issued_at' => now(),
+                ]);
 
-        ActivityLogger::log('DOCUMENT_CREATED', "Dokumen SPP {$docNumber} diterbitkan untuk pembeli {$this->buyer_name} (Unit {$unit->code}).");
+                return [$doc, $docNumber, $unit->code];
+            });
+        });
+
+        ActivityLogger::log('DOCUMENT_CREATED', "Dokumen SPP {$docNumber} diterbitkan untuk pembeli {$this->buyer_name} (Unit {$unitCode}).");
 
         $this->showGenerateModal = false;
         session()->flash('success', 'Surat Pemesanan Properti (SPP PDF) ' . $docNumber . ' berhasil diterbitkan!');
@@ -214,28 +226,32 @@ class Index extends Component
             return;
         }
 
-        $doc = OfficialDocument::with(['unit.activeBooking', 'unit.proposals', 'unit.installment'])->findOrFail((int) $id);
-        $docNumber = $doc->document_number;
-        $unit = $doc->unit;
+        [$docNumber, $statusMsg] = DB::transaction(function () use ($id) {
+            $doc = OfficialDocument::with(['unit.activeBooking', 'unit.proposals', 'unit.installment'])->lockForUpdate()->findOrFail((int) $id);
+            $docNumber = $doc->document_number;
+            $unit = $doc->unit;
 
-        $doc->delete();
+            $doc->delete();
 
-        $statusMsg = '';
-        if ($unit) {
-            if ($unit->installment && $unit->installment->status === 'berjalan') {
-                $unit->update(['status' => 'disetujui']);
-                $statusMsg = "Status unit {$unit->code} otomatis dikembalikan ke 'Disetujui' (skema cicilan berjalan).";
-            } elseif ($unit->activeBooking) {
-                $unit->update(['status' => 'booked']);
-                $statusMsg = "Status unit {$unit->code} otomatis dikembalikan ke 'Booked'.";
-            } elseif ($unit->proposals()->where('status', 'disetujui')->exists()) {
-                $unit->update(['status' => 'disetujui']);
-                $statusMsg = "Status unit {$unit->code} otomatis dikembalikan ke 'Disetujui'.";
-            } else {
-                $unit->update(['status' => 'tersedia']);
-                $statusMsg = "Status unit {$unit->code} otomatis dikembalikan ke 'Tersedia'.";
+            $statusMsg = '';
+            if ($unit) {
+                if ($unit->installment && $unit->installment->status === 'berjalan') {
+                    $unit->update(['status' => 'disetujui']);
+                    $statusMsg = "Status unit {$unit->code} otomatis dikembalikan ke 'Disetujui' (skema cicilan berjalan).";
+                } elseif ($unit->activeBooking) {
+                    $unit->update(['status' => 'booked']);
+                    $statusMsg = "Status unit {$unit->code} otomatis dikembalikan ke 'Booked'.";
+                } elseif ($unit->proposals()->where('status', 'disetujui')->exists()) {
+                    $unit->update(['status' => 'disetujui']);
+                    $statusMsg = "Status unit {$unit->code} otomatis dikembalikan ke 'Disetujui'.";
+                } else {
+                    $unit->update(['status' => 'tersedia']);
+                    $statusMsg = "Status unit {$unit->code} otomatis dikembalikan ke 'Tersedia'.";
+                }
             }
-        }
+
+            return [$docNumber, $statusMsg];
+        });
 
         ActivityLogger::log('DOCUMENT_DELETED', "Dokumen SPP {$docNumber} (ID #{$id}) telah dihapus oleh Founder. {$statusMsg}");
 

@@ -104,7 +104,7 @@ trait HasUnitMaterials
             session()->flash('error', 'Akses ditolak.');
             return;
         }
-        $mat = WeeklyMaterialPurchase::findOrFail($id);
+        $mat = WeeklyMaterialPurchase::where('unit_id', $this->unitId)->findOrFail($id);
         $this->resetValidation();
         $this->editingMaterialId = $mat->id;
         $this->material_worker_id = $mat->worker_id;
@@ -135,7 +135,7 @@ trait HasUnitMaterials
             session()->flash('error', 'Akses ditolak.');
             return;
         }
-        $mat = WeeklyMaterialPurchase::with('unit')->findOrFail($id);
+        $mat = WeeklyMaterialPurchase::with('unit')->where('unit_id', $this->unitId)->findOrFail($id);
         $itemName = $mat->item_name;
         $totalPrice = (float)$mat->total_price;
         $unitCode = $mat->unit->code ?? $this->unitId;
@@ -233,7 +233,7 @@ trait HasUnitMaterials
             // EDIT MODE: Update single existing item from first row
             $row = $this->materialRows[0];
             $totalPrice = (float)$row['quantity'] * (float)$row['unit_price'];
-            $mat = WeeklyMaterialPurchase::findOrFail($this->editingMaterialId);
+            $mat = WeeklyMaterialPurchase::where('unit_id', $this->unitId)->findOrFail($this->editingMaterialId);
             $finalPhoto = $photoPath ?: $mat->receipt_photo_path;
 
             DB::transaction(function () use ($unit, $mat, $row, $totalPrice, $finalPhoto) {
@@ -266,8 +266,9 @@ trait HasUnitMaterials
                     } else {
                         CashflowTransaction::create([
                             'project_id' => $unit->project_id,
+                            'unit_id' => $unit->id,
                             'type' => 'keluar',
-                            'category' => 'operasional',
+                            'category' => 'material',
                             'amount' => $totalPrice,
                             'transaction_date' => $this->material_purchase_date,
                             'description' => "Pembelian Material Unit {$unit->code}{$storeInfo}: {$row['item_name']} ({$row['quantity']} {$row['unit_measure']})",
@@ -323,8 +324,9 @@ trait HasUnitMaterials
                     if ($this->material_payment_status === 'lunas') {
                         CashflowTransaction::create([
                             'project_id' => $unit->project_id,
+                            'unit_id' => $unit->id,
                             'type' => 'keluar',
-                            'category' => 'operasional',
+                            'category' => 'material',
                             'amount' => $totalPrice,
                             'transaction_date' => $this->material_purchase_date,
                             'description' => "Pembelian Material Unit {$unit->code}{$storeInfo}: {$itemName} ({$qty} {$row['unit_measure']})",

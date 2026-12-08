@@ -261,7 +261,7 @@ class Index extends Component
 
     public function render()
     {
-        $projectsQuery = Project::with(['units', 'assignments.user', 'assignments.worker'])
+        $projectsQuery = Project::with(['assignments.user'])
             ->withCount('units')
             ->latest();
 
@@ -283,27 +283,40 @@ class Index extends Component
 
         $projects = $projectsQuery->paginate(10);
 
-        // Exclude Pengawas users who are already assigned to the selected modal project
-        $alreadyAssignedUserIds = [];
-        if ($this->assignProjectId) {
-            $alreadyAssignedUserIds = WorkerAssignment::where('project_id', $this->assignProjectId)
-                ->where('status', 'active')
-                ->whereNotNull('user_id')
-                ->pluck('user_id')
-                ->toArray();
+        $totalUnitsCount = \App\Models\Unit::count();
+        $activePengawasAssignmentsCount = WorkerAssignment::where('status', 'active')
+            ->whereNotNull('user_id')
+            ->count();
+
+        // Lazy-load pengawas assignment modal data only when the modal is open
+        $pengawasUsers = collect();
+        $allProjects = collect();
+        $selectedProjectForModal = null;
+
+        if ($this->showWorkerModal) {
+            $alreadyAssignedUserIds = [];
+            if ($this->assignProjectId) {
+                $alreadyAssignedUserIds = WorkerAssignment::where('project_id', $this->assignProjectId)
+                    ->where('status', 'active')
+                    ->whereNotNull('user_id')
+                    ->pluck('user_id')
+                    ->toArray();
+            }
+
+            $pengawasUsers = \App\Models\User::where('role', 'pengawas_project')
+                ->where('is_active', true)
+                ->whereNotIn('id', $alreadyAssignedUserIds)
+                ->orderBy('name')
+                ->get();
+
+            $allProjects = Project::orderBy('name')->get(['id', 'name']);
+            $selectedProjectForModal = $this->assignProjectId ? Project::with('assignments.user')->find($this->assignProjectId) : null;
         }
-
-        $pengawasUsers = \App\Models\User::where('role', 'pengawas_project')
-            ->where('is_active', true)
-            ->whereNotIn('id', $alreadyAssignedUserIds)
-            ->orderBy('name')
-            ->get();
-
-        $allProjects = Project::orderBy('name')->get();
-        $selectedProjectForModal = $this->assignProjectId ? Project::with('assignments.user')->find($this->assignProjectId) : null;
 
         return view('livewire.projects.index', [
             'projects' => $projects,
+            'totalUnitsCount' => $totalUnitsCount,
+            'activePengawasAssignmentsCount' => $activePengawasAssignmentsCount,
             'pengawasUsers' => $pengawasUsers,
             'allProjects' => $allProjects,
             'selectedProjectForModal' => $selectedProjectForModal,

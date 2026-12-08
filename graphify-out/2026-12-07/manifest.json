@@ -5,13 +5,13 @@
     "semantic_hash": ""
   },
   "app/Http/Controllers/BookingReceiptController.php": {
-    "mtime": 1794382485.7936826,
-    "ast_hash": "41d48ba846f7dfa821e2551cb7015605",
+    "mtime": 1796653513.09435,
+    "ast_hash": "ebc7ba92e4a87eebc652c525cccc8200",
     "semantic_hash": ""
   },
   "app/Http/Controllers/CashflowReportController.php": {
-    "mtime": 1788235221.962289,
-    "ast_hash": "67f99500d836f5077db3a3b35e6007c7",
+    "mtime": 1796653513.1173499,
+    "ast_hash": "acd1030693dbf5391824935c3f034207",
     "semantic_hash": ""
   },
   "app/Http/Controllers/CashflowVerificationController.php": {
@@ -25,8 +25,8 @@
     "semantic_hash": "25a307335c0719bc9a91b3f7babd186d"
   },
   "app/Http/Controllers/DocumentPdfController.php": {
-    "mtime": 1796497464.579964,
-    "ast_hash": "8d2ca5739e4c832f4d97a9e594da28c0",
+    "mtime": 1796653513.1783493,
+    "ast_hash": "03849364fa9cd1f4c87c761767ddb61f",
     "semantic_hash": ""
   },
   "app/Http/Controllers/DocumentVerificationController.php": {
@@ -40,33 +40,33 @@
     "semantic_hash": ""
   },
   "app/Http/Controllers/FieldExpensesReportController.php": {
-    "mtime": 1788236790.2465053,
-    "ast_hash": "8a21e48a99842d38435a24e74539d9b1",
+    "mtime": 1796653513.200349,
+    "ast_hash": "de0498993860893d7b9f48d8e63b0957",
     "semantic_hash": ""
   },
   "app/Http/Controllers/InstallmentInvoiceController.php": {
-    "mtime": 1794477015.2416277,
-    "ast_hash": "7a6c5bf9e55827301334d689ba0ffa97",
+    "mtime": 1796653513.222349,
+    "ast_hash": "a3589f15282c53686d2815e61c5b515f",
     "semantic_hash": ""
   },
   "app/Http/Controllers/LandPaymentReceiptController.php": {
-    "mtime": 1788235295.4412918,
-    "ast_hash": "0f6b8c7d31f13f7099d07def15440abb",
+    "mtime": 1796653513.2513487,
+    "ast_hash": "22ae30baeadab53cd7f7a6bcf77d314e",
     "semantic_hash": ""
   },
   "app/Http/Controllers/ManualInvoiceController.php": {
-    "mtime": 1788235372.3481221,
-    "ast_hash": "e52c3efc51828f447b794ee8abe3fc7b",
+    "mtime": 1796653546.6330998,
+    "ast_hash": "62099e385091b88e9dd3fe6f3fc6ba38",
     "semantic_hash": ""
   },
   "app/Http/Controllers/MaterialPurchaseReceiptController.php": {
-    "mtime": 1788235283.5871456,
-    "ast_hash": "90cae57391f9da33474c386aae6fa446",
+    "mtime": 1796653546.6610997,
+    "ast_hash": "8937db88578dd514080c466e67723ddb",
     "semantic_hash": ""
   },
   "app/Http/Controllers/PayrollReceiptController.php": {
-    "mtime": 1788235272.7240067,
-    "ast_hash": "c4edfdd45b4c7612fc4a1e47d2050e6c",
+    "mtime": 1796653546.6850996,
+    "ast_hash": "765827d8d1bd7524166e1f33b551bf57",
     "semantic_hash": ""
   },
   "app/Http/Controllers/PayrollVerificationController.php": {
@@ -75,8 +75,8 @@
     "semantic_hash": "b2ff9473e3b2f03ddc3d86df0e9a8b71"
   },
   "app/Http/Controllers/ProjectReportController.php": {
-    "mtime": 1787215940.901963,
-    "ast_hash": "e07ce92236f902ce623d6d382abe19c5",
+    "mtime": 1796653546.7330992,
+    "ast_hash": "3d95a7fdbb08b3b52870fedca064fc97",
     "semantic_hash": ""
   },
   "app/Http/Controllers/ReceiptVerificationController.php": {
@@ -85,18 +85,18 @@
     "semantic_hash": "f85698324c7ea456d236a2bf63317ff4"
   },
   "app/Http/Controllers/UnitExpensesReportController.php": {
-    "mtime": 1794477010.670591,
-    "ast_hash": "c9132aaa430670b14c74be48fdcfa5b3",
+    "mtime": 1796653546.765099,
+    "ast_hash": "124fd2570c9996716c873dd0afeb625f",
     "semantic_hash": ""
   },
   "app/Http/Controllers/UnpaidInstallmentReportController.php": {
-    "mtime": 1794382487.87276,
-    "ast_hash": "bd5225fb43650e9451db04f233598154",
+    "mtime": 1796653546.8140988,
+    "ast_hash": "08593a7d5ab17fa7d02fb0a88364d3e5",
     "semantic_hash": ""
   },
   "app/Http/Controllers/WorkerSpkController.php": {
-    "mtime": 1796497464.4739628,
-    "ast_hash": "09db65cb372a13e78b7981cf011799c5",
+    "mtime": 1796653546.8690984,
+    "ast_hash": "65909c353f5c0066757d690f4bdb2fb7",
     "semantic_hash": ""
   },
   "app/Http/Middleware/EnsureUserIsActive.php": {
@@ -110,8 +110,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/Bookings/Index.php": {
-    "mtime": 1794382475.773476,
-    "ast_hash": "64ddd5161e0a0a7495369f60a1e8db65",
+    "mtime": 1796653684.4871223,
+    "ast_hash": "0d303c8aba9583f830efd9a719e0f381",
     "semantic_hash": ""
   },
   "app/Livewire/Cashflow/Index.php": {
@@ -120,8 +120,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/Dashboard.php": {
-    "mtime": 1796637677.9318545,
-    "ast_hash": "fa5d7d0bbfca57127b9f76dd0096a0f1",
+    "mtime": 1796653470.6118321,
+    "ast_hash": "51c82a996d1144e04afaaaca1689842c",
     "semantic_hash": ""
   },
   "app/Livewire/Documents/Index.php": {
@@ -130,8 +130,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/EmployeeSalaries/Index.php": {
-    "mtime": 1787059440.4012094,
-    "ast_hash": "5cdda158b4365e9d445697f71325ea87",
+    "mtime": 1796653684.5731227,
+    "ast_hash": "8e1bc58e587c082b6cd0efb324d60e7a",
     "semantic_hash": ""
   },
   "app/Livewire/FieldExpenses/Index.php": {
@@ -145,13 +145,13 @@
     "semantic_hash": ""
   },
   "app/Livewire/Installments/Index.php": {
-    "mtime": 1796637809.1054957,
-    "ast_hash": "9506a5ec27f60e4e68e61ee3815c7d8c",
+    "mtime": 1796653684.617123,
+    "ast_hash": "f0adbc2b3bfb813d81041f05961c72c5",
     "semantic_hash": ""
   },
   "app/Livewire/ManualInvoices/Index.php": {
-    "mtime": 1787058835.228136,
-    "ast_hash": "0e31042c3d1a1ff66834ad7dc3026e08",
+    "mtime": 1796653684.805124,
+    "ast_hash": "eb38752bed1778d7673b0c044f28d32f",
     "semantic_hash": ""
   },
   "app/Livewire/Profile/Index.php": {
@@ -160,18 +160,18 @@
     "semantic_hash": ""
   },
   "app/Livewire/Projects/Index.php": {
-    "mtime": 1787138788.0472176,
-    "ast_hash": "a020df054a1159825ca37f3e39b5d973",
+    "mtime": 1796653470.5128334,
+    "ast_hash": "bc7160da947ef0dee26cc2e1b0ae9ba0",
     "semantic_hash": ""
   },
   "app/Livewire/Projects/Show.php": {
-    "mtime": 1796642283.4435992,
-    "ast_hash": "ac633ec1b2c57d484a21b879bd2820ae",
+    "mtime": 1796653655.867991,
+    "ast_hash": "dc93554e2e281acca082607eb860074c",
     "semantic_hash": ""
   },
   "app/Livewire/Proposals/Index.php": {
-    "mtime": 1796637808.9384809,
-    "ast_hash": "912a0854bede40f5104ef5ad9bac466e",
+    "mtime": 1796653470.4458344,
+    "ast_hash": "84af1f8e7f41cddac3fcc7bac9bd689f",
     "semantic_hash": ""
   },
   "app/Livewire/Tutorial/Index.php": {
@@ -180,8 +180,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/Units/Index.php": {
-    "mtime": 1796637809.2205062,
-    "ast_hash": "8a9a6e9c9d1b57dd3c561257ca0d6ffc",
+    "mtime": 1796653684.448122,
+    "ast_hash": "a328e691054afe3660ee6b67ed08b919",
     "semantic_hash": ""
   },
   "app/Livewire/Units/LegacySale.php": {
@@ -190,8 +190,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/Units/Show.php": {
-    "mtime": 1796637554.5597494,
-    "ast_hash": "571ce276f8fb072eedd970b012c98288",
+    "mtime": 1796653402.1370354,
+    "ast_hash": "3b57f14eba3a0e972b851cc647f4c96e",
     "semantic_hash": ""
   },
   "app/Livewire/Users/Index.php": {
@@ -200,8 +200,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/Workers/Index.php": {
-    "mtime": 1787057940.9785688,
-    "ast_hash": "fc7b4653af7a0e3523e370c3a4c95fa7",
+    "mtime": 1796653470.561833,
+    "ast_hash": "f7db173bbd8f83474da28429e240b1c4",
     "semantic_hash": ""
   },
   "app/Models/ActivityLog.php": {
@@ -245,8 +245,8 @@
     "semantic_hash": ""
   },
   "app/Models/OfficialDocument.php": {
-    "mtime": 1796497464.2129602,
-    "ast_hash": "6254ccd428999339cf0f38bbf8b5b99a",
+    "mtime": 1796653402.102036,
+    "ast_hash": "f3eca0663a2f94888364b9d195110905",
     "semantic_hash": ""
   },
   "app/Models/PriceProposal.php": {
@@ -265,8 +265,8 @@
     "semantic_hash": "624bca376e13cadd25c605e7d4e64857"
   },
   "app/Models/Unit.php": {
-    "mtime": 1796637611.003439,
-    "ast_hash": "8d2298328248784f0cbeaf73da880795",
+    "mtime": 1796653655.6229901,
+    "ast_hash": "9291d51b24f7ccc7ea76e96fe49c807c",
     "semantic_hash": ""
   },
   "app/Models/UnitInstallment.php": {
@@ -275,8 +275,8 @@
     "semantic_hash": ""
   },
   "app/Models/User.php": {
-    "mtime": 1796637677.5908432,
-    "ast_hash": "bcb2e2d9431c9ad4ca963861b547e8a5",
+    "mtime": 1796653402.1180358,
+    "ast_hash": "0d44b8241fa577ef3cecb1e4d12cdb50",
     "semantic_hash": ""
   },
   "app/Models/WeeklyMaterialPurchase.php": {
@@ -765,8 +765,8 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/bookings/partials/booking-table-list.blade.php": {
-    "mtime": 1794382528.3192372,
-    "ast_hash": "40b04d27260e09d179942331a8a9f992",
+    "mtime": 1796653684.5301225,
+    "ast_hash": "48396f183baa520f361802e4c0c74222",
     "semantic_hash": ""
   },
   "resources/views/livewire/bookings/partials/booking-viewer-modal.blade.php": {
@@ -875,8 +875,8 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/projects/index.blade.php": {
-    "mtime": 1788751079.8563302,
-    "ast_hash": "13c6a28181d38a43bc471c0207c6489a",
+    "mtime": 1796653470.5358331,
+    "ast_hash": "8a6c599feefe39270dbc205e44df2d77",
     "semantic_hash": ""
   },
   "resources/views/livewire/projects/partials/header.blade.php": {
@@ -955,9 +955,9 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/proposals/partials/proposal-kpi-summary.blade.php": {
-    "mtime": 1786009357.4051,
-    "ast_hash": "ce2016f1486a94481c0b9183d6f5b3d1",
-    "semantic_hash": "ce2016f1486a94481c0b9183d6f5b3d1"
+    "mtime": 1796653470.471834,
+    "ast_hash": "b78445362c458c846b9a8b6c13508303",
+    "semantic_hash": ""
   },
   "resources/views/livewire/proposals/partials/proposal-table-list.blade.php": {
     "mtime": 1787819081.6463752,
@@ -1005,8 +1005,8 @@
     "semantic_hash": "3adf506210539491bda930fd201b45ce"
   },
   "resources/views/livewire/units/partials/header-actions.blade.php": {
-    "mtime": 1796637554.4107058,
-    "ast_hash": "85d927affd9580977a437871650333eb",
+    "mtime": 1796653655.7709906,
+    "ast_hash": "d57a533be519530333229cfcc648f9f8",
     "semantic_hash": ""
   },
   "resources/views/livewire/units/partials/legacy-create-modal.blade.php": {
@@ -1085,8 +1085,8 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/units/partials/section-installments.blade.php": {
-    "mtime": 1794477089.785238,
-    "ast_hash": "e356c6a0b6e5cd70ab73f7ed0a505a16",
+    "mtime": 1796653655.8319907,
+    "ast_hash": "aa9203c1899c47d9a0ac2caa971e2df0",
     "semantic_hash": ""
   },
   "resources/views/livewire/units/partials/section-payroll-borongan.blade.php": {
@@ -1095,8 +1095,8 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/units/partials/section-proposals-spp.blade.php": {
-    "mtime": 1794477329.72031,
-    "ast_hash": "861374cebe354656c314eb31a233aa51",
+    "mtime": 1796653655.7339904,
+    "ast_hash": "e331e7bc8d483ab7bc1b2db1c5bd9ec3",
     "semantic_hash": ""
   },
   "resources/views/livewire/units/partials/section-specifications.blade.php": {
@@ -1140,8 +1140,8 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/workers/partials/worker-kpi-summary.blade.php": {
-    "mtime": 1787657867.7130003,
-    "ast_hash": "42de07ddb2f0d152ddcfdcc08d3eea30",
+    "mtime": 1796653470.5828326,
+    "ast_hash": "28dbb0542378dccdfd95a1d5c016f6f8",
     "semantic_hash": ""
   },
   "resources/views/livewire/workers/partials/worker-table-list.blade.php": {
@@ -1815,8 +1815,8 @@
     "semantic_hash": ""
   },
   "app/Http/Controllers/DailyActivityReportPdfController.php": {
-    "mtime": 1794466642.1520007,
-    "ast_hash": "374d0b52d91088cbb9677c4ffbf30111",
+    "mtime": 1796653513.1493497,
+    "ast_hash": "3c16f1fd1faff73bf1c3c23171bf3495",
     "semantic_hash": ""
   },
   "resources/views/daily_activity_reports/pdf_report.blade.php": {
@@ -1865,8 +1865,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/Payables/Index.php": {
-    "mtime": 1796637808.473439,
-    "ast_hash": "aa21c6130fceccf354ec08c10a7c67c8",
+    "mtime": 1796653684.7481236,
+    "ast_hash": "98a9c90311a713cdd5a55fb2ec4dc722",
     "semantic_hash": ""
   },
   "database/migrations/2026_08_13_000001_add_payment_fields_to_weekly_material_purchases_table.php": {
@@ -1880,8 +1880,8 @@
     "semantic_hash": ""
   },
   "tests/Feature/PayablesAndDebtManagementTest.php": {
-    "mtime": 1786686074.667949,
-    "ast_hash": "7881089781f1fa5fbcf0d083d9f60434",
+    "mtime": 1796653951.04081,
+    "ast_hash": "8b61a2895f495e76e79f249b3c347ed2",
     "semantic_hash": ""
   },
   "database/migrations/2026_08_13_000002_alter_weekly_material_purchases_project_worker_nullable.php": {
@@ -2070,8 +2070,8 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/installments/partials/tab-unit-installments.blade.php": {
-    "mtime": 1787655713.7076607,
-    "ast_hash": "4a100655095bb14cda68a789429ac2c1",
+    "mtime": 1796653684.6621232,
+    "ast_hash": "96ebe736ab1e1c125d93969733ca331a",
     "semantic_hash": ""
   },
   "resources/views/livewire/cashflow/partials/modal-edit-transaction.blade.php": {
@@ -2455,8 +2455,8 @@
     "semantic_hash": ""
   },
   "tests/Feature/SubconAndExternalDebtTest.php": {
-    "mtime": 1788707976.402065,
-    "ast_hash": "0e3cd2a62f25b10cf9b3606353139c07",
+    "mtime": 1796653951.1098115,
+    "ast_hash": "185dee949089dcda6f93fe0e02669845",
     "semantic_hash": ""
   },
   ".agents/rules/coding_standards.md": {
@@ -2580,8 +2580,8 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/offer-letters/partials/modal-form.blade.php": {
-    "mtime": 1796497552.9738307,
-    "ast_hash": "12dcb676f4cb45ad42f0f351ec392f0c",
+    "mtime": 1796650680.5504873,
+    "ast_hash": "7a8817f4113ca7b0276020ea1a0c4bae",
     "semantic_hash": ""
   },
   "resources/views/offer_letters/pdf.blade.php": {
@@ -2615,8 +2615,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/UnitRefunds/Index.php": {
-    "mtime": 1796637554.7117937,
-    "ast_hash": "6aae3c92913d57717b43aab45750a474",
+    "mtime": 1796653655.6549902,
+    "ast_hash": "358bd0db010fc99691b8af3cabd59f96",
     "semantic_hash": ""
   },
   "app/Models/UnitRefund.php": {
@@ -2635,8 +2635,8 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/unit-refunds/partials/modal-form.blade.php": {
-    "mtime": 1796637554.8238263,
-    "ast_hash": "50738e18057da72abe83495f53ed276e",
+    "mtime": 1796653655.6879904,
+    "ast_hash": "7a923dddaec5730db5e1e0857def1b6b",
     "semantic_hash": ""
   },
   "resources/views/unit_refunds/pdf.blade.php": {
@@ -2657,6 +2657,16 @@
   "database/migrations/2026_12_07_000002_add_performance_indexes.php": {
     "mtime": 1796637979.059795,
     "ast_hash": "0387003f627161735ae37d00c286dece",
+    "semantic_hash": ""
+  },
+  "app/Support/QrCodeHelper.php": {
+    "mtime": 1796653754.5876884,
+    "ast_hash": "fa40ecad1959e34eab8ced0de625d514",
+    "semantic_hash": ""
+  },
+  "tests/Feature/SystemAuditAndPerformanceTest.php": {
+    "mtime": 1796654027.860523,
+    "ast_hash": "0bb3680a88961b28b7ef18c0cc03bd92",
     "semantic_hash": ""
   }
 }

@@ -7,8 +7,10 @@ use App\Models\WeeklyMaterialPurchase;
 use App\Models\WorkerSalaryPayment;
 use App\Models\WorkerUnitPayroll;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
+use App\Support\VerificationToken;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
+use Illuminate\Http\Request;
 
 class UnitExpensesReportController extends Controller
 {
@@ -16,7 +18,7 @@ class UnitExpensesReportController extends Controller
     {
         $unit = Unit::with(['project', 'installment'])->findOrFail($id);
         $user = auth()->user();
-        if ($user && !$user->canViewUnitExpensesFor($unit)) {
+        if (!$user || !$user->canViewUnitExpensesFor($unit)) {
             abort(403, 'Akses ditolak: Anda tidak memiliki wewenang untuk mengakses laporan biaya unit.');
         }
 
@@ -58,7 +60,7 @@ class UnitExpensesReportController extends Controller
                 'category_badge' => 'Material Unit',
                 'worker_name' => $mp->worker->name ?? 'Pekerja Lapangan',
                 'store_name' => $mp->store_name,
-                'description' => $mp->item_name . ' (' . $mp->quantity . ' ' . $mp->unit_measurement . ' @ Rp ' . number_format($mp->price_per_unit, 0, ',', '.') . ')',
+                'description' => $mp->item_name . ' (' . $mp->quantity . ' ' . ($mp->unit_measure ?: 'pcs') . ' @ Rp ' . number_format((float) $mp->unit_price, 0, ',', '.') . ')',
                 'notes' => $mp->notes,
                 'amount' => $mp->total_price,
                 'created_at' => $mp->created_at,
@@ -89,7 +91,10 @@ class UnitExpensesReportController extends Controller
         $totalPayrollContractCost = (float) $unitPayrolls->sum('agreed_salary');
         $totalExpenses = $totalMaterialCost + $totalSalaryCost;
 
-        $verifyUrl = route('verify.unit-expenses', $unit->id);
+        $verifyUrl = route('verify.unit-expenses', [
+            'id' => $unit->id,
+            't' => VerificationToken::make('unit-expenses', $unit->id),
+        ]);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
 
         $pdf = Pdf::setOption([
@@ -120,8 +125,10 @@ class UnitExpensesReportController extends Controller
         return $pdf->stream($filename);
     }
 
-    public function verify(int $id)
+    public function verify(Request $request, int $id)
     {
+        VerificationToken::verifyOrAbort($request, 'unit-expenses', $id);
+
         $unit = Unit::with(['project'])->findOrFail($id);
 
         $materialPurchases = WeeklyMaterialPurchase::where('unit_id', $unit->id)->get();
@@ -147,20 +154,6 @@ class UnitExpensesReportController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-        }
-
-        try {
-            $svg = QrCode::size(150)->margin(1)->generate($url);
-            return 'data:image/svg+xml;base64,' . base64_encode($svg);
-        } catch (\Throwable $e) {
-            return '';
-        }
+        return QrCodeHelper::svgDataUri($url);
     }
 }

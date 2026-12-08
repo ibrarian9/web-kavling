@@ -3,7 +3,7 @@
     <x-card padding="p-5" title="Surat Pesanan Penjualan (SPP) & Proposal Harga">
         <!-- Active Booking Fee Highlight Card -->
         @php
-            $activeBooking = $unit->activeBooking ?? $unit->bookings->first();
+            $activeBooking = $unit->activeBooking;
         @endphp
         @if($activeBooking && (!auth()->user()->isMarketing() || $canViewUnitInstallments))
             <div class="bg-teal-50/90 border border-teal-200 rounded-2xl p-4 space-y-3 text-xs shadow-2xs">

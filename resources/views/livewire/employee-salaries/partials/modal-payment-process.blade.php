@@ -38,24 +38,24 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Gaji Pokok (Rp)</label>
-                        <x-currency-input model="pay_basic_salary" class="input-clean w-full font-bold font-mono text-emerald-800" />
+                        <x-currency-input model="pay_basic_salary.live" class="input-clean w-full font-bold font-mono text-emerald-800" />
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Tunjangan (Rp)</label>
-                        <x-currency-input model="pay_allowance" class="input-clean w-full font-bold font-mono text-emerald-700" />
+                        <x-currency-input model="pay_allowance.live" class="input-clean w-full font-bold font-mono text-emerald-700" />
                     </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Bonus / Insentif (Rp)</label>
-                        <x-currency-input model="pay_bonus" class="input-clean w-full font-bold font-mono text-blue-700" />
+                        <x-currency-input model="pay_bonus.live" class="input-clean w-full font-bold font-mono text-blue-700" />
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Potongan (Rp)</label>
-                        <x-currency-input model="pay_deductions" class="input-clean w-full font-bold font-mono text-rose-600" />
+                        <x-currency-input model="pay_deductions.live" class="input-clean w-full font-bold font-mono text-rose-600" />
                     </div>
                 </div>
 

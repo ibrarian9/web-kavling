@@ -38,7 +38,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
                 <label class="block font-semibold text-slate-700 mb-1">Jumlah (Qty) <span class="text-rose-500">*</span></label>
-                <input type="number" step="0.01" wire:model.live="new_quantity" required class="input-clean w-full font-mono font-bold">
+                <input type="number" step="0.01" wire:model.live.debounce.350ms="new_quantity" required class="input-clean w-full font-mono font-bold">
             </div>
 
             <div>
@@ -49,7 +49,7 @@
             <div>
                 <x-currency-input 
                     label="Harga Satuan (Rp)" 
-                    model="new_unit_price" 
+                    model="new_unit_price.live" 
                     :value="$new_unit_price"
                     placeholder="0"
                     badgeColor="amber"

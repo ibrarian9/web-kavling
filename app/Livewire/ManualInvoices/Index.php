@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Unit;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use App\Traits\WithDatePeriodFilter;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -60,7 +61,7 @@ class Index extends Component
     public function mount(): void
     {
         $user = auth()->user();
-        if (!$user || (!$user->isAdminOrFounder() && !$user->isFinance())) {
+        if (!$user || (!$user->isSuperAdmin() && !$user->isFinance())) {
             abort(403, 'Akses ditolak. Anda tidak memiliki hak akses menu Invoice Manual.');
         }
 
@@ -151,7 +152,17 @@ class Index extends Component
             return;
         }
 
+        if ($this->invoice_number) {
+            $this->invoice_number = strtoupper(trim($this->invoice_number));
+        }
+
         $this->validate([
+            'invoice_number' => [
+                'nullable',
+                'string',
+                'max:100',
+                Rule::unique('manual_invoices', 'invoice_number')->ignore($this->editingInvoiceId),
+            ],
             'recipient_name' => 'required|string|max:255',
             'amount' => 'required|numeric|min:1000',
             'type' => 'required|in:masuk,keluar',
@@ -159,9 +170,11 @@ class Index extends Component
             'invoice_date' => 'required|date',
             'payment_method' => 'required|string',
             'status' => 'required|in:lunas,pending,draf',
+        ], [
+            'invoice_number.unique' => 'Nomor invoice tersebut sudah pernah digunakan.',
         ]);
 
-        DB::transaction(function () {
+        $savedInvoice = DB::transaction(function () {
             $invoiceData = [
                 'project_id' => $this->project_id ?: null,
                 'unit_id' => $this->unit_id ?: null,
@@ -236,12 +249,15 @@ class Index extends Component
                     ->where('reference_id', $invoice->id)
                     ->delete();
             }
+
+            return $invoice;
         });
 
+        $loggedInvoiceNumber = $savedInvoice->invoice_number;
         if ($this->editingInvoiceId) {
-            \App\Services\ActivityLogger::log('MANUAL_INVOICE_UPDATED', "Invoice manual #{$this->invoice_number} (Penerima: {$this->recipient_name}) diperbarui.");
+            \App\Services\ActivityLogger::log('MANUAL_INVOICE_UPDATED', "Invoice manual #{$loggedInvoiceNumber} (Penerima: {$this->recipient_name}) diperbarui.");
         } else {
-            \App\Services\ActivityLogger::log('MANUAL_INVOICE_CREATED', "Invoice manual baru #{$this->invoice_number} (Penerima: {$this->recipient_name}) diterbitkan sebesar Rp " . number_format($this->amount, 0, ',', '.'));
+            \App\Services\ActivityLogger::log('MANUAL_INVOICE_CREATED', "Invoice manual baru #{$loggedInvoiceNumber} (Penerima: {$this->recipient_name}) diterbitkan sebesar Rp " . number_format($this->amount, 0, ',', '.'));
         }
 
         $msg = 'Data Invoice Manual ' . ($this->editingInvoiceId ? 'berhasil diperbarui' : 'berhasil dibuat') . ' & disinkronkan ke Arus Keuangan!';

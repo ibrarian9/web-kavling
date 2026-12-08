@@ -56,6 +56,9 @@ class Project extends Model
 
     public function getTotalPaidAttribute(): float
     {
+        if (array_key_exists('payments_sum_amount_paid', $this->attributes)) {
+            return (float) ($this->attributes['payments_sum_amount_paid'] ?? 0);
+        }
         if ($this->relationLoaded('payments')) {
             return (float) $this->payments->sum('amount_paid');
         }

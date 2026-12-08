@@ -19,21 +19,8 @@
     </button>
 
     <!-- Command Palette Modal Backdrop & Dialog -->
-    <div x-data="{ 
-             isOpen: @entangle('isOpen'),
-             initKeybindings() {
-                 window.addEventListener('keydown', (e) => {
-                     if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-                         e.preventDefault();
-                         $wire.openModal();
-                     }
-                     if (e.key === 'Escape' && this.isOpen) {
-                         $wire.closeModal();
-                     }
-                 });
-             }
-         }"
-         x-init="initKeybindings()"
+    <div x-data="{ isOpen: @entangle('isOpen') }"
+         @keydown.window="if (($event.ctrlKey || $event.metaKey) && $event.key.toLowerCase() === 'k') { $event.preventDefault(); $wire.openModal(); } else if ($event.key === 'Escape' && isOpen) { $wire.closeModal(); }"
          x-show="isOpen"
          x-cloak
          class="fixed inset-0 z-50 overflow-y-auto p-4 sm:p-6 md:p-20 flex items-start justify-center" 
@@ -87,7 +74,7 @@
                         </div>
                         <div class="grid grid-cols-1 gap-1.5">
                             @foreach($results['units'] as $u)
-                                <a href="{{ route('units.show', $u->id) }}" 
+                                <a wire:key="gs-unit-{{ $u->id }}" href="{{ route('units.show', $u->id) }}" 
                                    wire:navigate.hover 
                                    @click="$wire.closeModal()" 
                                    class="flex items-center justify-between p-2.5 rounded-xl hover:bg-emerald-50/70 border border-transparent hover:border-emerald-200/60 transition group">
@@ -120,7 +107,7 @@
                         </div>
                         <div class="grid grid-cols-1 gap-1.5">
                             @foreach($results['projects'] as $p)
-                                <a href="{{ route('projects.show', $p->id) }}" 
+                                <a wire:key="gs-proj-{{ $p->id }}" href="{{ route('projects.show', $p->id) }}" 
                                    wire:navigate.hover 
                                    @click="$wire.closeModal()" 
                                    class="flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50/70 border border-transparent hover:border-blue-200/60 transition group">
@@ -149,7 +136,7 @@
                         </div>
                         <div class="grid grid-cols-1 gap-1.5">
                             @foreach($results['bookings'] as $b)
-                                <a href="{{ route('bookings.index') }}?search={{ urlencode($b->buyer_name) }}" 
+                                <a wire:key="gs-book-{{ $b->id }}" href="{{ route('bookings.index') }}?search={{ urlencode($b->buyer_name) }}" 
                                    wire:navigate.hover 
                                    @click="$wire.closeModal()" 
                                    class="flex items-center justify-between p-2.5 rounded-xl hover:bg-amber-50/70 border border-transparent hover:border-amber-200/60 transition group">
@@ -178,7 +165,7 @@
                         </div>
                         <div class="grid grid-cols-1 gap-1.5">
                             @foreach($results['workers'] as $w)
-                                <a href="{{ route('workers.index') }}?search={{ urlencode($w->name) }}" 
+                                <a wire:key="gs-work-{{ $w->id }}" href="{{ route('workers.index') }}?search={{ urlencode($w->name) }}" 
                                    wire:navigate.hover 
                                    @click="$wire.closeModal()" 
                                    class="flex items-center justify-between p-2.5 rounded-xl hover:bg-teal-50/70 border border-transparent hover:border-teal-200/60 transition group">
@@ -207,7 +194,7 @@
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                             @foreach($results['menus'] as $m)
-                                <a href="{{ $m['url'] }}" 
+                                <a wire:key="gs-menu-{{ md5($m['url']) }}" href="{{ $m['url'] }}" 
                                    wire:navigate.hover 
                                    @click="$wire.closeModal()" 
                                    class="flex items-center gap-2.5 p-2 rounded-xl hover:bg-purple-50/70 border border-slate-100 hover:border-purple-200/60 transition group">

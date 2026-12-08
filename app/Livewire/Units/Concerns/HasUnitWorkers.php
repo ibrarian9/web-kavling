@@ -31,7 +31,7 @@ trait HasUnitWorkers
             return;
         }
 
-        $assign = WorkerAssignment::findOrFail($id);
+        $assign = WorkerAssignment::where('unit_id', $this->unitId)->findOrFail($id);
         $this->resetValidation();
         $this->editingAssignmentId = $assign->id;
         $this->worker_id = $assign->worker_id;
@@ -46,7 +46,7 @@ trait HasUnitWorkers
             return;
         }
 
-        $assign = WorkerAssignment::with(['worker', 'unit'])->findOrFail($id);
+        $assign = WorkerAssignment::with(['worker', 'unit'])->where('unit_id', $this->unitId)->findOrFail($id);
         $workerName = $assign->worker->name ?? 'Pekerja';
         $unitCode = $assign->unit->code ?? $this->unitId;
         $userName = auth()->user()->name ?? 'User';
@@ -79,7 +79,7 @@ trait HasUnitWorkers
         $userName = auth()->user()->name ?? 'User';
 
         if ($this->editingAssignmentId) {
-            $assign = WorkerAssignment::findOrFail($this->editingAssignmentId);
+            $assign = WorkerAssignment::where('unit_id', $this->unitId)->findOrFail($this->editingAssignmentId);
             $assign->update([
                 'worker_id' => $this->worker_id,
                 'assigned_role' => $this->assigned_role,

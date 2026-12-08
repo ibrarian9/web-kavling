@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Project;
 use App\Models\UnitInstallment;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class UnpaidInstallmentReportController extends Controller
 {
@@ -23,11 +23,13 @@ class UnpaidInstallmentReportController extends Controller
         $month = (int) $request->query('month', now()->month);
         $year = (int) $request->query('year', now()->year);
 
+        $monthStart = \Carbon\Carbon::createFromDate($year, $month, 1)->startOfMonth()->toDateString();
+        $monthEnd = \Carbon\Carbon::createFromDate($year, $month, 1)->endOfMonth()->toDateString();
+
         $query = UnitInstallment::with(['unit.project', 'unit.activeBooking', 'unit.bookings', 'officialDocument', 'payments'])
             ->where('status', 'berjalan')
-            ->whereDoesntHave('payments', function ($pq) use ($month, $year) {
-                $pq->whereMonth('payment_date', $month)
-                   ->whereYear('payment_date', $year);
+            ->whereDoesntHave('payments', function ($pq) use ($monthStart, $monthEnd) {
+                $pq->whereBetween('payment_date', [$monthStart, $monthEnd]);
             });
 
         if ($projectId) {
@@ -97,16 +99,6 @@ class UnpaidInstallmentReportController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 }

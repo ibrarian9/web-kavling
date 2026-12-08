@@ -100,7 +100,7 @@
     <button 
         type="{{ $type }}" 
         {{ $attributes->merge(['class' => $baseClasses]) }}
-        @if($loadingTarget) wire:loading.attr="disabled" @endif
+        @if(($loadingTarget || $type === 'submit') && !$attributes->has('wire:loading.attr')) wire:loading.attr="disabled" @endif
     >
         @if($loadingTarget)
             <svg wire:loading wire:target="{{ $loadingTarget }}" class="w-3.5 h-3.5 animate-spin -ml-0.5 shrink-0" fill="none" viewBox="0 0 24 24">

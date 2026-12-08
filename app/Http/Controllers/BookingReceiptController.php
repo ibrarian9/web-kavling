@@ -4,21 +4,25 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
+use App\Support\VerificationToken;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class BookingReceiptController extends Controller
 {
     public function streamReceipt($id)
     {
         $user = auth()->user();
-        if ($user && ($user->isAdmin() || $user->isMarketing() || $user->isPengawasProject())) {
+        if (!$user || $user->isAdmin() || $user->isMarketing() || $user->isPengawasProject()) {
             abort(403, 'Akses ditolak. Anda tidak memiliki hak akses kuitansi booking.');
         }
 
         $booking = Booking::with(['project', 'unit', 'creator'])->findOrFail($id);
 
-        $verifyUrl = route('verify.receipt', $booking->id);
+        $verifyUrl = route('verify.receipt', [
+            'id' => $booking->id,
+            't' => VerificationToken::make('booking-receipt', $booking->id),
+        ]);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
 
         // Convert number to Indonesian written words (Terbilang)
@@ -53,18 +57,7 @@ class BookingReceiptController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-            // Fallback to local SVG
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     private function terbilang($number)

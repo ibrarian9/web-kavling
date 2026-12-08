@@ -9,7 +9,10 @@ use App\Models\User;
 use App\Models\Worker;
 use App\Services\ActivityLogger;
 use App\Traits\WithDatePeriodFilter;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -90,6 +93,12 @@ class Index extends Component
         $this->position = '';
     }
 
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+        $this->resetPage('sal_page');
+    }
+
     public function updatedUserId($value): void
     {
         if ($value) {
@@ -97,7 +106,6 @@ class Index extends Component
             if ($user) {
                 $this->employee_name = $user->name;
                 $this->position = ucfirst($user->role);
-                $this->phone = $user->phone ?? '';
             }
         }
     }
@@ -218,10 +226,26 @@ class Index extends Component
             return;
         }
 
-        $sal = EmployeeSalary::findOrFail($id);
+        $sal = EmployeeSalary::with('payrollPayments')->findOrFail($id);
         $name = $sal->employee_name;
         $pos = $sal->position ?? '-';
-        $sal->delete();
+
+        DB::transaction(function () use ($sal) {
+            $paymentIds = $sal->payrollPayments->pluck('id')->all();
+            $cashflowIds = $sal->payrollPayments->pluck('cashflow_transaction_id')->filter()->all();
+
+            if (!empty($paymentIds)) {
+                CashflowTransaction::where('reference_type', EmployeePayrollPayment::class)
+                    ->whereIn('reference_id', $paymentIds)
+                    ->delete();
+            }
+
+            if (!empty($cashflowIds)) {
+                CashflowTransaction::whereIn('id', $cashflowIds)->delete();
+            }
+
+            $sal->delete();
+        });
 
         ActivityLogger::log('SALARY_STANDARD_DELETED', "Standar gaji karyawan {$name} ({$pos}) dihapus dari sistem oleh Founder.");
 
@@ -261,8 +285,6 @@ class Index extends Component
             'receipt_photo' => 'nullable|image|mimes:jpg,jpeg,png,webp,heic,heif|max:2048',
         ]);
 
-        $sal = EmployeeSalary::findOrFail($this->paymentSalaryId);
-
         $basic = (float) $this->pay_basic_salary;
         $allowance = (float) $this->pay_allowance;
         $bonus = (float) $this->pay_bonus;
@@ -274,50 +296,78 @@ class Index extends Component
             return;
         }
 
-        DB::transaction(function () use ($sal, $basic, $allowance, $bonus, $deductions, $netSalary) {
-            $receiptPath = null;
-            if ($this->receipt_photo) {
-                $receiptPath = \App\Services\ImageCompressor::compressAndStore($this->receipt_photo, 'receipts/employee_salaries');
-            }
+        $duplicateError = null;
+        $paidEmployeeName = '';
 
-            // Auto Record into Cashflow Transaction
-            $cashflow = CashflowTransaction::create([
-                'type' => 'keluar',
-                'category' => 'operasional',
-                'amount' => $netSalary,
-                'transaction_date' => $this->payment_date,
-                'description' => "Penggajian Karyawan ({$sal->employee_name} - Bulan {$this->getIndonesianMonth($this->payroll_month)} {$this->payroll_year})",
-                'reference_type' => EmployeePayrollPayment::class,
-                'payment_method' => $this->payment_method,
-                'receipt_photo_path' => $receiptPath,
-                'created_by' => auth()->id(),
-            ]);
+        try {
+            DB::transaction(function () use ($basic, $allowance, $bonus, $deductions, $netSalary, &$duplicateError, &$paidEmployeeName) {
+                $sal = EmployeeSalary::lockForUpdate()->findOrFail($this->paymentSalaryId);
+                $paidEmployeeName = $sal->employee_name;
 
-            $payment = EmployeePayrollPayment::create([
-                'employee_salary_id' => $sal->id,
-                'payroll_month' => $this->payroll_month,
-                'payroll_year' => $this->payroll_year,
-                'payment_date' => $this->payment_date,
-                'basic_salary' => $basic,
-                'allowance' => $allowance,
-                'bonus' => $bonus,
-                'deductions' => $deductions,
-                'net_salary' => $netSalary,
-                'payment_method' => $this->payment_method,
-                'bank_name' => $this->pay_bank_name ?: null,
-                'account_number' => $this->pay_account_number ?: null,
-                'receipt_photo_path' => $receiptPath,
-                'notes' => $this->payment_notes ?: null,
-                'cashflow_transaction_id' => $cashflow->id,
-                'status' => 'dibayar',
-                'paid_at' => now(),
-                'created_by' => auth()->id(),
-            ]);
+                $alreadyPaid = EmployeePayrollPayment::where('employee_salary_id', $sal->id)
+                    ->where('payroll_month', (int) $this->payroll_month)
+                    ->where('payroll_year', (int) $this->payroll_year)
+                    ->exists();
 
-            ActivityLogger::log('SALARY_PAID', "Pembayaran gaji karyawan {$sal->employee_name} sebesar Rp " . number_format($netSalary, 0, ',', '.') . " berhasil diproses.");
-        });
+                if ($alreadyPaid) {
+                    $duplicateError = 'Gaji ' . $sal->employee_name . ' untuk periode ' . $this->getIndonesianMonth((int) $this->payroll_month) . ' ' . $this->payroll_year . ' sudah pernah dibayarkan.';
+                    return;
+                }
 
-        session()->flash('success', 'Pembayaran gaji ' . $sal->employee_name . ' berhasil diproses & Slip Gaji PDF terbit!');
+                $receiptPath = null;
+                if ($this->receipt_photo) {
+                    $receiptPath = \App\Services\ImageCompressor::compressAndStore($this->receipt_photo, 'receipts/employee_salaries');
+                }
+
+                // Auto Record into Cashflow Transaction
+                $cashflow = CashflowTransaction::create([
+                    'type' => 'keluar',
+                    'category' => 'operasional',
+                    'amount' => $netSalary,
+                    'transaction_date' => $this->payment_date,
+                    'description' => "Penggajian Karyawan ({$sal->employee_name} - Bulan {$this->getIndonesianMonth($this->payroll_month)} {$this->payroll_year})",
+                    'reference_type' => EmployeePayrollPayment::class,
+                    'payment_method' => $this->payment_method,
+                    'receipt_photo_path' => $receiptPath,
+                    'created_by' => auth()->id(),
+                ]);
+
+                $payment = EmployeePayrollPayment::create([
+                    'employee_salary_id' => $sal->id,
+                    'payroll_month' => $this->payroll_month,
+                    'payroll_year' => $this->payroll_year,
+                    'payment_date' => $this->payment_date,
+                    'basic_salary' => $basic,
+                    'allowance' => $allowance,
+                    'bonus' => $bonus,
+                    'deductions' => $deductions,
+                    'net_salary' => $netSalary,
+                    'payment_method' => $this->payment_method,
+                    'bank_name' => $this->pay_bank_name ?: null,
+                    'account_number' => $this->pay_account_number ?: null,
+                    'receipt_photo_path' => $receiptPath,
+                    'notes' => $this->payment_notes ?: null,
+                    'cashflow_transaction_id' => $cashflow->id,
+                    'status' => 'dibayar',
+                    'paid_at' => now(),
+                    'created_by' => auth()->id(),
+                ]);
+
+                $cashflow->update(['reference_id' => $payment->id]);
+
+                ActivityLogger::log('SALARY_PAID', "Pembayaran gaji karyawan {$sal->employee_name} sebesar Rp " . number_format($netSalary, 0, ',', '.') . " berhasil diproses.");
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            $duplicateError = 'Gaji ' . ($paidEmployeeName ?: $this->payment_employee_name) . ' untuk periode ' . $this->getIndonesianMonth((int) $this->payroll_month) . ' ' . $this->payroll_year . ' sudah pernah dibayarkan.';
+        }
+
+        if ($duplicateError !== null) {
+            session()->flash('error', $duplicateError);
+            $this->dispatch('notify', ['type' => 'error', 'title' => 'Sudah Dibayar', 'message' => $duplicateError]);
+            return;
+        }
+
+        session()->flash('success', 'Pembayaran gaji ' . $paidEmployeeName . ' berhasil diproses & Slip Gaji PDF terbit!');
         $this->showPaymentModal = false;
     }
 
@@ -328,16 +378,26 @@ class Index extends Component
             return;
         }
 
-        $payment = EmployeePayrollPayment::with('employeeSalary')->findOrFail($id);
-        $empName = $payment->employeeSalary->employee_name ?? 'Karyawan';
-        $period = $this->getIndonesianMonth($payment->payroll_month) . ' ' . $payment->payroll_year;
+        $receiptPath = null;
+        DB::transaction(function () use ($id, &$receiptPath) {
+            $payment = EmployeePayrollPayment::with(['employeeSalary', 'cashflowTransaction'])
+                ->lockForUpdate()
+                ->findOrFail($id);
+            $empName = $payment->employeeSalary->employee_name ?? 'Karyawan';
+            $period = $this->getIndonesianMonth($payment->payroll_month) . ' ' . $payment->payroll_year;
+            $receiptPath = $payment->receipt_photo_path;
 
-        if ($payment->cashflowTransaction) {
-            $payment->cashflowTransaction->delete();
+            if ($payment->cashflowTransaction) {
+                $payment->cashflowTransaction->delete();
+            }
+            $payment->delete();
+
+            ActivityLogger::log('EMPLOYEE_PAYROLL_DELETED', "Berkas histori penggajian karyawan {$empName} (Periode {$period}) dihapus dari sistem.");
+        });
+
+        if ($receiptPath && Storage::disk('public')->exists($receiptPath)) {
+            Storage::disk('public')->delete($receiptPath);
         }
-        $payment->delete();
-
-        ActivityLogger::log('EMPLOYEE_PAYROLL_DELETED', "Berkas histori penggajian karyawan {$empName} (Periode {$period}) dihapus dari sistem.");
 
         session()->flash('success', 'Histori penggajian berhasil dihapus.');
     }
@@ -354,42 +414,57 @@ class Index extends Component
 
     public function render()
     {
-        $salariesQuery = EmployeeSalary::with(['user', 'worker', 'payrollPayments']);
+        $emptyPaginator = fn (string $pageName) => new LengthAwarePaginator(
+            [],
+            0,
+            15,
+            1,
+            [
+                'path' => LengthAwarePaginator::resolveCurrentPath(),
+                'pageName' => $pageName,
+            ]
+        );
 
-        if ($this->search) {
-            $s = '%' . trim($this->search) . '%';
-            $salariesQuery->where(function ($q) use ($s) {
-                $q->where('employee_name', 'like', $s)
-                  ->orWhere('position', 'like', $s)
-                  ->orWhere('bank_name', 'like', $s);
-            });
+        if ($this->activeTab === 'salaries') {
+            $salariesQuery = EmployeeSalary::query();
+
+            if ($this->search) {
+                $s = '%' . trim($this->search) . '%';
+                $salariesQuery->where(function ($q) use ($s) {
+                    $q->where('employee_name', 'like', $s)
+                      ->orWhere('position', 'like', $s)
+                      ->orWhere('bank_name', 'like', $s);
+                });
+            }
+
+            $salaries = $salariesQuery->latest()->paginate(15, ['*'], 'sal_page');
+            $payments = $emptyPaginator('page');
+        } else {
+            $salaries = $emptyPaginator('sal_page');
+            $paymentsQuery = EmployeePayrollPayment::with(['employeeSalary.user', 'creator', 'cashflowTransaction']);
+
+            if ($this->search) {
+                $s = '%' . trim($this->search) . '%';
+                $paymentsQuery->whereHas('employeeSalary', function ($q) use ($s) {
+                    $q->where('employee_name', 'like', $s)
+                      ->orWhere('position', 'like', $s);
+                });
+            }
+
+            if ($this->selected_month) {
+                $paymentsQuery->where('payroll_month', (int) $this->selected_month);
+            }
+
+            if ($this->selected_year) {
+                $paymentsQuery->where('payroll_year', (int) $this->selected_year);
+            }
+
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($paymentsQuery, 'payment_date');
+            }
+
+            $payments = $paymentsQuery->latest()->paginate(15);
         }
-
-        $salaries = $salariesQuery->latest()->get();
-
-        $paymentsQuery = EmployeePayrollPayment::with(['employeeSalary.user', 'creator', 'cashflowTransaction']);
-
-        if ($this->search) {
-            $s = '%' . trim($this->search) . '%';
-            $paymentsQuery->whereHas('employeeSalary', function ($q) use ($s) {
-                $q->where('employee_name', 'like', $s)
-                  ->orWhere('position', 'like', $s);
-            });
-        }
-
-        if ($this->selected_month) {
-            $paymentsQuery->where('payroll_month', (int) $this->selected_month);
-        }
-
-        if ($this->selected_year) {
-            $paymentsQuery->where('payroll_year', (int) $this->selected_year);
-        }
-
-        if ($this->datePeriod !== 'all') {
-            $this->applyDatePeriodFilter($paymentsQuery, 'payment_date');
-        }
-
-        $payments = $paymentsQuery->latest()->paginate(15);
 
         // KPI Summary Metrics
         $totalMonthlySalaryPaid = EmployeePayrollPayment::where('payroll_month', (int) date('n'))
@@ -399,8 +474,8 @@ class Index extends Component
         $totalEmployeesCount = EmployeeSalary::count();
         $totalPaymentsCount = EmployeePayrollPayment::count();
 
-        $users = User::orderBy('name')->get();
-        $workers = Worker::orderBy('name')->get();
+        $users = $this->showSalaryModal ? User::orderBy('name')->get(['id', 'name', 'role']) : collect();
+        $workers = $this->showSalaryModal ? Worker::orderBy('name')->get(['id', 'name', 'type']) : collect();
 
         return view('livewire.employee-salaries.index', [
             'salaries' => $salaries,

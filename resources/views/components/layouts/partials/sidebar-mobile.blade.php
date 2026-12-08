@@ -35,6 +35,22 @@
 
         <!-- Mobile Nav Menu with Scroll Preservation & Active Item Auto-Scroll -->
         <nav x-data="{
+                 _onScroll: null,
+                 _onNavigated: null,
+                 init() {
+                     const nav = this.$el;
+                     this._onScroll = () => {
+                         sessionStorage.setItem('sidebar_scroll_mobile', nav.scrollTop);
+                     };
+                     this._onNavigated = () => setTimeout(() => this.restoreScroll(), 50);
+                     nav.addEventListener('scroll', this._onScroll, { passive: true });
+                     document.addEventListener('livewire:navigated', this._onNavigated);
+                     this.restoreScroll();
+                 },
+                 destroy() {
+                     if (this._onScroll) this.$el.removeEventListener('scroll', this._onScroll);
+                     if (this._onNavigated) document.removeEventListener('livewire:navigated', this._onNavigated);
+                 },
                  restoreScroll() {
                      const nav = this.$el;
                      const saved = sessionStorage.getItem('sidebar_scroll_mobile');
@@ -51,12 +67,8 @@
                              active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
                          }
                      }
-                     nav.addEventListener('scroll', () => {
-                         sessionStorage.setItem('sidebar_scroll_mobile', nav.scrollTop);
-                     }, { passive: true });
                  }
              }"
-             x-init="restoreScroll(); document.addEventListener('livewire:navigated', () => setTimeout(() => restoreScroll(), 50));"
              class="p-3.5 space-y-1 text-sm overflow-y-auto max-h-[calc(100vh-180px)] custom-scrollbar">
             @include('components.layouts.partials.nav-links')
         </nav>

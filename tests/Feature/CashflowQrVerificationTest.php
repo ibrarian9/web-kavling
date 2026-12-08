@@ -5,8 +5,14 @@ use App\Models\Project;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 
-test('guest can access public cashflow verification page without login', function () {
-    $response = $this->get(route('verify.cashflow', ['view_mode' => 'global']));
+test('guest can access public cashflow verification page with valid signed token without login', function () {
+    $this->get(route('verify.cashflow', ['view_mode' => 'global']))->assertStatus(404);
+
+    $token = \App\Support\VerificationToken::make(
+        'cashflow',
+        \App\Support\VerificationToken::cashflowIdentifier('global', null, null, null)
+    );
+    $response = $this->get(route('verify.cashflow', ['view_mode' => 'global', 't' => $token]));
     $response->assertStatus(200);
     $response->assertSee('Laporan Arus Kas Terverifikasi Resmi');
     $response->assertSee('Verifikasi Rekapitulasi Arus Kas');

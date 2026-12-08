@@ -61,7 +61,7 @@
                             <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
                                 <div class="sm:col-span-2">
                                     <label class="block text-[10px] font-semibold text-slate-400 mb-0.5 uppercase tracking-wider">Nama Barang <span class="text-rose-400">*</span></label>
-                                    <input type="text" wire:model.live="materialRows.{{ $idx }}.item_name" required
+                                    <input type="text" wire:model="materialRows.{{ $idx }}.item_name" required
                                            placeholder="Semen, Pasir, Cat..." 
                                            class="input-clean w-full text-xs sm:text-sm font-bold">
                                     @error("materialRows.{$idx}.item_name") <span class="text-rose-500 text-[10px]">{{ $message }}</span> @enderror
@@ -69,13 +69,13 @@
                                 <div class="grid grid-cols-2 gap-2">
                                     <div>
                                         <label class="block text-[10px] font-semibold text-slate-400 mb-0.5 uppercase tracking-wider">Qty <span class="text-rose-400">*</span></label>
-                                        <input type="number" step="0.01" wire:model.live="materialRows.{{ $idx }}.quantity" required
+                                        <input type="number" step="0.01" wire:model.live.debounce.350ms="materialRows.{{ $idx }}.quantity" required
                                                placeholder="1" class="input-clean w-full text-xs sm:text-sm font-mono font-bold">
                                         @error("materialRows.{$idx}.quantity") <span class="text-rose-500 text-[10px]">{{ $message }}</span> @enderror
                                     </div>
                                     <div>
                                         <label class="block text-[10px] font-semibold text-slate-400 mb-0.5 uppercase tracking-wider">Satuan</label>
-                                        <input type="text" wire:model.live="materialRows.{{ $idx }}.unit_measure" required
+                                        <input type="text" wire:model="materialRows.{{ $idx }}.unit_measure" required
                                                placeholder="sak / m3" class="input-clean w-full text-xs sm:text-sm font-semibold">
                                     </div>
                                 </div>
@@ -83,9 +83,16 @@
                                     <label class="block text-[10px] font-semibold text-slate-400 mb-0.5 uppercase tracking-wider">Harga Satuan <span class="text-rose-400">*</span></label>
                                     <div x-data="{
                                             displayVal: '',
+                                            debounceTimer: null,
                                             init() {
                                                 let initial = $wire.get('materialRows.{{ $idx }}.unit_price');
                                                 this.displayVal = this.format(initial);
+                                            },
+                                            destroy() {
+                                                if (this.debounceTimer) {
+                                                    clearTimeout(this.debounceTimer);
+                                                    this.debounceTimer = null;
+                                                }
                                             },
                                             format(num) {
                                                 let val = parseInt(String(num).replace(/[^0-9]/g, '') || '0', 10);
@@ -95,7 +102,11 @@
                                                 let digits = e.target.value.replace(/[^0-9]/g, '');
                                                 let val = digits ? parseInt(digits, 10) : 0;
                                                 this.displayVal = digits ? val.toLocaleString('id-ID') : '';
-                                                $wire.set('materialRows.{{ $idx }}.unit_price', val);
+                                                $wire.set('materialRows.{{ $idx }}.unit_price', val, false);
+                                                if (this.debounceTimer) clearTimeout(this.debounceTimer);
+                                                this.debounceTimer = setTimeout(() => {
+                                                    $wire.set('materialRows.{{ $idx }}.unit_price', val, true);
+                                                }, 350);
                                             }
                                          }"
                                          class="flex rounded-xl shadow-2xs border border-slate-200 overflow-hidden focus-within:border-amber-400 focus-within:ring-2 focus-within:ring-amber-400/20 bg-white transition">

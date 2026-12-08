@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\ProjectPayment;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class LandPaymentReceiptController extends Controller
 {
@@ -14,6 +14,11 @@ class LandPaymentReceiptController extends Controller
      */
     public function streamReceipt(string $uuid)
     {
+        $user = auth()->user();
+        if (!$user || (!$user->isSuperAdmin() && !$user->isFinance())) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki izin mengunduh resi pembayaran lahan.');
+        }
+
         $payment = ProjectPayment::with(['project', 'creator'])->where('uuid', $uuid)->firstOrFail();
         $project = $payment->project;
 
@@ -74,18 +79,7 @@ class LandPaymentReceiptController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-            // Fallback to local SVG
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     private function terbilang($number)

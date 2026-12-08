@@ -10,7 +10,7 @@
     @forelse($units as $u)
         @php
             $isInfra = ($u->category === 'infrastruktur' || $u->type === 'infrastruktur' || $u->status === 'infrastruktur');
-            $isSold = in_array($u->status, ['terjual', 'disetujui']);
+            $isSold = in_array($u->status, ['terjual', 'disetujui', 'converted', 'lunas']);
             $isBooked = in_array($u->status, ['booked', 'menunggu_persetujuan']);
             $isAvailable = in_array($u->status, ['tersedia', 'draft']);
 

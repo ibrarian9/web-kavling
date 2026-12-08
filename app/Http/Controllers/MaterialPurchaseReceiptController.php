@@ -4,13 +4,20 @@ namespace App\Http\Controllers;
 
 use App\Models\WeeklyMaterialPurchase;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
+use App\Support\VerificationToken;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
+use Illuminate\Http\Request;
 
 class MaterialPurchaseReceiptController extends Controller
 {
     public function streamReceipt(int $id)
     {
+        $user = auth()->user();
+        if (!$user || !$user->canViewMaterialPrices()) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki hak akses melihat bukti pembelian material.');
+        }
+
         $material = WeeklyMaterialPurchase::with([
             'project',
             'unit',
@@ -18,7 +25,14 @@ class MaterialPurchaseReceiptController extends Controller
             'pengawas'
         ])->findOrFail($id);
 
-        $verifyUrl = route('verify.material-purchase', $material->id);
+        if ($user->isPengawasProject() && !$user->canAccessProject($material->project_id)) {
+            abort(403, 'Akses ditolak. Bukti pembelian material ini bukan bagian dari proyek pengawasan Anda.');
+        }
+
+        $verifyUrl = route('verify.material-purchase', [
+            'id' => $material->id,
+            't' => VerificationToken::make('material-purchase', $material->id),
+        ]);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
 
         $terbilang = $this->terbilang((int)$material->total_price) . ' Rupiah';
@@ -62,8 +76,10 @@ class MaterialPurchaseReceiptController extends Controller
         return $pdf->stream($receiptNo . '.pdf');
     }
 
-    public function verify(int $id)
+    public function verify(Request $request, int $id)
     {
+        VerificationToken::verifyOrAbort($request, 'material-purchase', $id);
+
         $material = WeeklyMaterialPurchase::with([
             'project',
             'unit',
@@ -80,17 +96,7 @@ class MaterialPurchaseReceiptController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     private function terbilang($number)

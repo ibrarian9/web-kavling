@@ -8,6 +8,8 @@ use App\Models\PriceProposal;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\LetterNumberService;
+use Illuminate\Support\Facades\DB;
 
 trait HasUnitProposalsAndSpp
 {
@@ -199,46 +201,53 @@ trait HasUnitProposalsAndSpp
         }
 
         // CREATE NEW SPP
-        $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
-        $proposal = $unit->proposals()->where('status', 'disetujui')->latest()->first();
+        [$doc, $docNumber] = LetterNumberService::withLock(now(), function () use ($unit) {
+            return DB::transaction(function () use ($unit) {
+                $lockedUnit = Unit::with('proposals')->lockForUpdate()->findOrFail($unit->id);
+                $docNumber = LetterNumberService::generate(LetterNumberService::CODE_SPP, now());
+                $proposal = $lockedUnit->proposals()->where('status', 'disetujui')->latest()->first();
 
-        $unit->update([
-            'status' => 'terjual',
-            'final_selling_price' => (float) ($this->spp_cash_price ?: $unit->final_selling_price),
-        ]);
+                $lockedUnit->update([
+                    'status' => 'terjual',
+                    'final_selling_price' => (float) ($this->spp_cash_price ?: $lockedUnit->final_selling_price),
+                ]);
 
-        if (!$proposal) {
-            $hppPrice = (float) $unit->hpp;
-            $proposedPrice = (float) ($this->spp_cash_price ?: $unit->final_selling_price);
-            $margin = $proposedPrice - $hppPrice;
-            $isBelowHpp = $proposedPrice < $hppPrice;
+                if (!$proposal) {
+                    $hppPrice = (float) $lockedUnit->hpp;
+                    $proposedPrice = (float) ($this->spp_cash_price ?: $lockedUnit->final_selling_price);
+                    $margin = $proposedPrice - $hppPrice;
+                    $isBelowHpp = $proposedPrice < $hppPrice;
 
-            $proposal = PriceProposal::create([
-                'unit_id' => $unit->id,
-                'hpp_price' => $hppPrice,
-                'proposed_price' => $proposedPrice,
-                'margin' => $margin,
-                'is_below_hpp' => $isBelowHpp,
-                'discount_reason' => 'Penjualan Cash Langsung Founder',
-                'proposed_by' => auth()->id(),
-                'status' => 'disetujui',
-                'notes' => 'Persetujuan langsung pembelian Cash oleh Founder',
-            ]);
-        }
+                    $proposal = PriceProposal::create([
+                        'unit_id' => $lockedUnit->id,
+                        'hpp_price' => $hppPrice,
+                        'proposed_price' => $proposedPrice,
+                        'margin' => $margin,
+                        'is_below_hpp' => $isBelowHpp,
+                        'discount_reason' => 'Penjualan Cash Langsung Founder',
+                        'proposed_by' => auth()->id(),
+                        'status' => 'disetujui',
+                        'notes' => 'Persetujuan langsung pembelian Cash oleh Founder',
+                    ]);
+                }
 
-        $doc = OfficialDocument::create([
-            'unit_id' => $unit->id,
-            'price_proposal_id' => $proposal->id,
-            'document_number' => $docNumber,
-            'buyer_name' => $this->spp_buyer_name,
-            'buyer_nik' => $this->spp_buyer_nik ?: null,
-            'buyer_contact' => $this->spp_buyer_contact,
-            'buyer_address' => $this->spp_buyer_address ?: '-',
-            'seller_name' => $this->spp_seller_name ?: null,
-            'seller_nik' => $this->spp_seller_nik ?: null,
-            'issued_by' => auth()->id(),
-            'issued_at' => now(),
-        ]);
+                $doc = OfficialDocument::create([
+                    'unit_id' => $lockedUnit->id,
+                    'price_proposal_id' => $proposal->id,
+                    'document_number' => $docNumber,
+                    'buyer_name' => $this->spp_buyer_name,
+                    'buyer_nik' => $this->spp_buyer_nik ?: null,
+                    'buyer_contact' => $this->spp_buyer_contact,
+                    'buyer_address' => $this->spp_buyer_address ?: '-',
+                    'seller_name' => $this->spp_seller_name ?: null,
+                    'seller_nik' => $this->spp_seller_nik ?: null,
+                    'issued_by' => auth()->id(),
+                    'issued_at' => now(),
+                ]);
+
+                return [$doc, $docNumber];
+            });
+        });
 
         ActivityLogger::log('DOCUMENT_GENERATED', "Dokumen SPP & SPJB PDF {$docNumber} diterbitkan langsung per unit {$unit->code} oleh Founder.");
 
@@ -260,65 +269,86 @@ trait HasUnitProposalsAndSpp
             return;
         }
 
-        $proposal = PriceProposal::with('unit.project')->findOrFail($proposalId);
         $userRole = $user->role;
 
-        Approval::updateOrCreate(
-            [
-                'price_proposal_id' => $proposal->id,
-                'approver_role' => $userRole,
-            ],
-            [
-                'approver_id' => $user->id,
-                'decision' => $decision,
-                'notes' => 'Approval langsung dari Detail Unit ' . $proposal->unit->code,
-                'decided_at' => now(),
-            ]
-        );
+        $outcome = LetterNumberService::withLock(now(), function () use ($proposalId, $decision, $user, $userRole) {
+            return DB::transaction(function () use ($proposalId, $decision, $user, $userRole) {
+                $proposal = PriceProposal::with('unit.project')->lockForUpdate()->findOrFail($proposalId);
+
+                Approval::updateOrCreate(
+                    [
+                        'price_proposal_id' => $proposal->id,
+                        'approver_role' => $userRole,
+                    ],
+                    [
+                        'approver_id' => $user->id,
+                        'decision' => $decision,
+                        'notes' => 'Approval langsung dari Detail Unit ' . $proposal->unit->code,
+                        'decided_at' => now(),
+                    ]
+                );
+
+                if ($decision === 'ditolak') {
+                    $proposal->update(['status' => 'ditolak']);
+                    $proposal->unit->update(['status' => 'ditolak']);
+
+                    return [
+                        'unit_code' => $proposal->unit->code,
+                        'flash' => 'error',
+                        'notify_type' => 'error',
+                        'notify_title' => 'Ditolak!',
+                        'message' => 'Pengajuan harga ditolak. Status unit kembali ke Ditolak.',
+                    ];
+                }
+
+                if ($user->isAdminOrFounder() || $proposal->isFullyApproved()) {
+                    $proposal->update(['status' => 'disetujui']);
+                    $proposal->unit->update([
+                        'status' => 'disetujui',
+                        'final_selling_price' => $proposal->proposed_price,
+                    ]);
+
+                    $existingDoc = OfficialDocument::where('price_proposal_id', $proposal->id)->first();
+                    if (!$existingDoc) {
+                        $docNumber = LetterNumberService::generate(LetterNumberService::CODE_SPP, now());
+                        OfficialDocument::create([
+                            'unit_id' => $proposal->unit_id,
+                            'price_proposal_id' => $proposal->id,
+                            'document_number' => $docNumber,
+                            'buyer_name' => 'Pembeli Unit ' . $proposal->unit->code,
+                            'buyer_contact' => '-',
+                            'buyer_address' => '-',
+                            'issued_by' => auth()->id(),
+                            'issued_at' => now(),
+                        ]);
+                    }
+
+                    return [
+                        'unit_code' => $proposal->unit->code,
+                        'flash' => 'success',
+                        'notify_type' => 'success',
+                        'notify_title' => 'ACC Berhasil!',
+                        'message' => 'Pengajuan harga disetujui penuh! Dokumen SPP PDF otomatis diterbitkan!',
+                    ];
+                }
+
+                return [
+                    'unit_code' => $proposal->unit->code,
+                    'flash' => 'success',
+                    'notify_type' => 'info',
+                    'notify_title' => 'Dicatat',
+                    'message' => 'Keputusan Disetujui dicatat. Menunggu persetujuan Admin/Founder.',
+                ];
+            });
+        });
 
         ActivityLogger::log(
             $decision === 'ditolak' ? 'PROPOSAL_REJECTED' : 'PROPOSAL_APPROVED',
-            "Pengajuan harga unit {$proposal->unit->code} ({$decision}) oleh " . ucfirst($userRole) . " ({$user->name}) via Detail Unit."
+            "Pengajuan harga unit {$outcome['unit_code']} ({$decision}) oleh " . ucfirst($userRole) . " ({$user->name}) via Detail Unit."
         );
 
-        if ($decision === 'ditolak') {
-            $proposal->update(['status' => 'ditolak']);
-            $proposal->unit->update(['status' => 'ditolak']);
-            $msg = 'Pengajuan harga ditolak. Status unit kembali ke Ditolak.';
-            session()->flash('error', $msg);
-            $this->dispatch('notify', ['type' => 'error', 'title' => 'Ditolak!', 'message' => $msg]);
-        } else {
-            if ($user->isAdminOrFounder() || $proposal->isFullyApproved()) {
-                $proposal->update(['status' => 'disetujui']);
-                $proposal->unit->update([
-                    'status' => 'disetujui',
-                    'final_selling_price' => $proposal->proposed_price,
-                ]);
-
-                $existingDoc = OfficialDocument::where('price_proposal_id', $proposal->id)->first();
-                if (!$existingDoc) {
-                    $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
-                    OfficialDocument::create([
-                        'unit_id' => $proposal->unit_id,
-                        'price_proposal_id' => $proposal->id,
-                        'document_number' => $docNumber,
-                        'buyer_name' => 'Pembeli Unit ' . $proposal->unit->code,
-                        'buyer_contact' => '-',
-                        'buyer_address' => '-',
-                        'issued_by' => auth()->id(),
-                        'issued_at' => now(),
-                    ]);
-                }
-
-                $msg = 'Pengajuan harga disetujui penuh! Dokumen SPP PDF otomatis diterbitkan!';
-                session()->flash('success', $msg);
-                $this->dispatch('notify', ['type' => 'success', 'title' => 'ACC Berhasil!', 'message' => $msg]);
-            } else {
-                $msg = 'Keputusan Disetujui dicatat. Menunggu persetujuan Admin/Founder.';
-                session()->flash('success', $msg);
-                $this->dispatch('notify', ['type' => 'info', 'title' => 'Dicatat', 'message' => $msg]);
-            }
-        }
+        session()->flash($outcome['flash'], $outcome['message']);
+        $this->dispatch('notify', ['type' => $outcome['notify_type'], 'title' => $outcome['notify_title'], 'message' => $outcome['message']]);
     }
 
     public function openDirectProposalModal(): void
@@ -457,43 +487,53 @@ trait HasUnitProposalsAndSpp
 
         $status = $user->isAdminOrFounder() ? 'disetujui' : 'menunggu';
 
-        $proposal = PriceProposal::create([
-            'unit_id' => $unit->id,
-            'hpp_price' => $hpp,
-            'proposed_price' => $proposed,
-            'margin' => $margin,
-            'is_below_hpp' => $isBelowHpp,
-            'proposed_by' => auth()->id(),
-            'status' => $status,
-            'notes' => $this->prop_notes ?: 'Pengajuan harga langsung dari Detail Unit',
-        ]);
+        $createProposal = function () use ($unit, $hpp, $proposed, $margin, $isBelowHpp, $status, $user) {
+            DB::transaction(function () use ($unit, $hpp, $proposed, $margin, $isBelowHpp, $status, $user) {
+                $proposal = PriceProposal::create([
+                    'unit_id' => $unit->id,
+                    'hpp_price' => $hpp,
+                    'proposed_price' => $proposed,
+                    'margin' => $margin,
+                    'is_below_hpp' => $isBelowHpp,
+                    'proposed_by' => auth()->id(),
+                    'status' => $status,
+                    'notes' => $this->prop_notes ?: 'Pengajuan harga langsung dari Detail Unit',
+                ]);
+
+                if ($user->isAdminOrFounder()) {
+                    Approval::create([
+                        'price_proposal_id' => $proposal->id,
+                        'approver_id' => auth()->id(),
+                        'approver_role' => $user->role ?? 'founder',
+                        'decision' => 'disetujui',
+                        'notes' => 'Persetujuan langsung oleh ' . $user->name . ' di Detail Unit',
+                        'decided_at' => now(),
+                    ]);
+
+                    $unit->update([
+                        'status' => 'disetujui',
+                        'final_selling_price' => $proposed,
+                    ]);
+
+                    $docNumber = LetterNumberService::generate(LetterNumberService::CODE_SPP, now());
+                    OfficialDocument::create([
+                        'unit_id' => $unit->id,
+                        'price_proposal_id' => $proposal->id,
+                        'document_number' => $docNumber,
+                        'buyer_name' => 'Pembeli Unit ' . $unit->code,
+                        'buyer_contact' => '-',
+                        'buyer_address' => '-',
+                        'issued_by' => auth()->id(),
+                        'issued_at' => now(),
+                    ]);
+                }
+            });
+        };
 
         if ($user->isAdminOrFounder()) {
-            Approval::create([
-                'price_proposal_id' => $proposal->id,
-                'approver_id' => auth()->id(),
-                'approver_role' => $user->role ?? 'founder',
-                'decision' => 'disetujui',
-                'notes' => 'Persetujuan langsung oleh ' . $user->name . ' di Detail Unit',
-                'decided_at' => now(),
-            ]);
-
-            $unit->update([
-                'status' => 'disetujui',
-                'final_selling_price' => $proposed,
-            ]);
-
-            $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
-            OfficialDocument::create([
-                'unit_id' => $unit->id,
-                'price_proposal_id' => $proposal->id,
-                'document_number' => $docNumber,
-                'buyer_name' => 'Pembeli Unit ' . $unit->code,
-                'buyer_contact' => '-',
-                'buyer_address' => '-',
-                'issued_by' => auth()->id(),
-                'issued_at' => now(),
-            ]);
+            LetterNumberService::withLock(now(), $createProposal);
+        } else {
+            $createProposal();
         }
 
         ActivityLogger::log('PROPOSAL_CREATED', "Proposal harga Rp " . number_format($proposed, 0, ',', '.') . " diajukan untuk Unit {$unit->code} via Detail Unit.");

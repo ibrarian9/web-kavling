@@ -129,13 +129,15 @@
                                     <p class="text-[11px] text-slate-600 truncate">{{ $signer_position }}</p>
                                 </div>
                                 <div class="flex flex-col gap-1 shrink-0">
-                                    <a
-                                        href="{{ route('profile.index') }}"
-                                        wire:navigate
-                                        class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold text-center transition"
-                                    >
-                                        Profil
-                                    </a>
+                                    @if(auth()->user()?->isFounder())
+                                        <a
+                                            href="{{ route('profile.index') }}"
+                                            wire:navigate
+                                            class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold text-center transition"
+                                        >
+                                            Profil
+                                        </a>
+                                    @endif
                                     @if($editingId)
                                         <button
                                             type="button"

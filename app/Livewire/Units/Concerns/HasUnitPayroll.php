@@ -9,6 +9,7 @@ use App\Models\WorkerSalaryPayment;
 use App\Models\WorkerUnitPayroll;
 use App\Services\ActivityLogger;
 use App\Services\ImageCompressor;
+use App\Services\LetterNumberService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -58,7 +59,7 @@ trait HasUnitPayroll
             return;
         }
 
-        $up = WorkerUnitPayroll::findOrFail($id);
+        $up = WorkerUnitPayroll::where('unit_id', $this->unitId)->findOrFail($id);
         $this->resetValidation();
         $this->editingPayrollId = $up->id;
         $this->payroll_worker_id = $up->worker_id;
@@ -75,7 +76,7 @@ trait HasUnitPayroll
             return;
         }
 
-        $up = WorkerUnitPayroll::with(['worker', 'unit'])->findOrFail($id);
+        $up = WorkerUnitPayroll::with(['worker', 'unit'])->where('unit_id', $this->unitId)->findOrFail($id);
         $workerName = $up->worker->name ?? 'Worker';
         $unitCode = $up->unit->code ?? $this->unitId;
         $userName = auth()->user()->name ?? 'User';
@@ -118,7 +119,7 @@ trait HasUnitPayroll
         $salaryFormatted = number_format($this->payroll_agreed_salary, 0, ',', '.');
 
         if ($this->editingPayrollId) {
-            $up = WorkerUnitPayroll::findOrFail($this->editingPayrollId);
+            $up = WorkerUnitPayroll::where('unit_id', $this->unitId)->findOrFail($this->editingPayrollId);
             $up->update([
                 'worker_id' => $this->payroll_worker_id,
                 'agreed_salary' => $this->payroll_agreed_salary,
@@ -133,16 +134,18 @@ trait HasUnitPayroll
 
             session()->flash('success', 'Penetapan gaji borongan unit berhasil diperbarui!');
         } else {
-            WorkerUnitPayroll::create([
-                'worker_id' => $this->payroll_worker_id,
-                'project_id' => $unit->project_id,
-                'unit_id' => $unit->id,
-                'agreed_salary' => $this->payroll_agreed_salary,
-                'payment_frequency' => $this->payroll_payment_frequency,
-                'status' => 'berjalan',
-                'notes' => $this->payroll_notes,
-                'created_by' => Auth::id(),
-            ]);
+            LetterNumberService::withLock(now(), function () use ($unit) {
+                WorkerUnitPayroll::create([
+                    'worker_id' => $this->payroll_worker_id,
+                    'project_id' => $unit->project_id,
+                    'unit_id' => $unit->id,
+                    'agreed_salary' => $this->payroll_agreed_salary,
+                    'payment_frequency' => $this->payroll_payment_frequency,
+                    'status' => 'berjalan',
+                    'notes' => $this->payroll_notes,
+                    'created_by' => Auth::id(),
+                ]);
+            });
 
             ActivityLogger::log(
                 'PAYROLL_SETUP_CREATED',
@@ -167,7 +170,7 @@ trait HasUnitPayroll
         $this->editingSalaryPaymentId = null;
         $this->reset(['payroll_amount_gross', 'payroll_receipt_photo', 'payroll_payment_notes']);
 
-        $this->selectedPayroll = WorkerUnitPayroll::with(['worker', 'project', 'unit'])->findOrFail($payrollId);
+        $this->selectedPayroll = WorkerUnitPayroll::with(['worker', 'project', 'unit'])->where('unit_id', $this->unitId)->findOrFail($payrollId);
         $this->payroll_payment_date = now()->toDateString();
         $this->payroll_payment_method = 'transfer_bank';
 
@@ -181,7 +184,9 @@ trait HasUnitPayroll
             return;
         }
 
-        $sp = WorkerSalaryPayment::with(['payroll.worker', 'payroll.project', 'payroll.unit'])->findOrFail($salaryPaymentId);
+        $sp = WorkerSalaryPayment::with(['payroll.worker', 'payroll.project', 'payroll.unit'])
+            ->whereHas('payroll', fn ($q) => $q->where('unit_id', $this->unitId))
+            ->findOrFail($salaryPaymentId);
         $this->resetValidation();
         $this->editingSalaryPaymentId = $sp->id;
         $this->selectedPayroll = $sp->payroll;
@@ -201,7 +206,9 @@ trait HasUnitPayroll
             return;
         }
 
-        $sp = WorkerSalaryPayment::with(['payroll.worker', 'payroll.unit'])->findOrFail($salaryPaymentId);
+        $sp = WorkerSalaryPayment::with(['payroll.worker', 'payroll.unit'])
+            ->whereHas('payroll', fn ($q) => $q->where('unit_id', $this->unitId))
+            ->findOrFail($salaryPaymentId);
         $payroll = $sp->payroll;
         $workerName = $payroll->worker->name ?? 'Worker';
         $unitCode = $payroll->unit->code ?? $this->unitId;
@@ -244,7 +251,9 @@ trait HasUnitPayroll
             return;
         }
 
-        $sp = $this->editingSalaryPaymentId ? WorkerSalaryPayment::find($this->editingSalaryPaymentId) : null;
+        $sp = $this->editingSalaryPaymentId
+            ? WorkerSalaryPayment::whereHas('payroll', fn ($q) => $q->where('unit_id', $this->unitId))->find($this->editingSalaryPaymentId)
+            : null;
         $maxAllowed = (float)$this->selectedPayroll->remaining_salary + ($sp ? (float)$sp->amount_gross : 0);
 
         $this->validate([
@@ -256,7 +265,14 @@ trait HasUnitPayroll
         ]);
 
         $amountGross = (float) $this->payroll_amount_gross;
-        $amountPaid = $amountGross;
+        $loanDeduction = ($this->editingSalaryPaymentId && $sp) ? (float) ($sp->loan_deduction ?? 0) : 0.0;
+
+        if ($this->editingSalaryPaymentId && $sp && $amountGross < $loanDeduction) {
+            $this->addError('payroll_amount_gross', 'Nominal gaji kotor tidak boleh lebih kecil dari potongan kasbon (Rp ' . number_format($loanDeduction, 0, ',', '.') . ').');
+            return;
+        }
+
+        $amountPaid = max(0.0, $amountGross - $loanDeduction);
 
         $photoPath = null;
         if ($this->payroll_receipt_photo) {
@@ -269,11 +285,13 @@ trait HasUnitPayroll
         $paidFormatted = number_format($amountPaid, 0, ',', '.');
 
         if ($this->editingSalaryPaymentId && $sp) {
-            $oldGross = (float)$sp->amount_gross;
-            $finalPhoto = $photoPath ?: $sp->receipt_photo_path;
+            $outcome = DB::transaction(function () use ($sp, $amountGross, $amountPaid, $photoPath) {
+                $lockedPayroll = WorkerUnitPayroll::with(['worker', 'unit'])->lockForUpdate()->findOrFail($this->selectedPayroll->id);
+                $lockedSp = WorkerSalaryPayment::lockForUpdate()->findOrFail($sp->id);
+                $oldGross = (float) $lockedSp->amount_gross;
+                $finalPhoto = $photoPath ?: $lockedSp->receipt_photo_path;
 
-            DB::transaction(function () use ($sp, $amountGross, $amountPaid, $oldGross, $finalPhoto) {
-                $sp->update([
+                $lockedSp->update([
                     'payment_date' => $this->payroll_payment_date,
                     'amount_gross' => $amountGross,
                     'amount_paid' => $amountPaid,
@@ -282,25 +300,27 @@ trait HasUnitPayroll
                     'notes' => $this->payroll_payment_notes,
                 ]);
 
-                $newPaidTotal = (float)$this->selectedPayroll->paid_amount - $oldGross + $amountGross;
-                $status = $newPaidTotal >= (float)$this->selectedPayroll->agreed_salary ? 'lunas' : 'berjalan';
+                $newPaidTotal = max(0.0, (float) $lockedPayroll->paid_amount - $oldGross + $amountGross);
+                $status = $newPaidTotal >= (float) $lockedPayroll->agreed_salary ? 'lunas' : 'berjalan';
 
-                $this->selectedPayroll->update([
+                $lockedPayroll->update([
                     'paid_amount' => $newPaidTotal,
                     'status' => $status,
                 ]);
 
                 $cashflow = CashflowTransaction::where('reference_type', WorkerSalaryPayment::class)
-                    ->where('reference_id', $sp->id)
+                    ->where('reference_id', $lockedSp->id)
                     ->first();
 
                 if ($cashflow) {
                     $cashflow->update([
                         'amount' => $amountPaid,
                         'transaction_date' => $this->payroll_payment_date,
-                        'description' => "Gaji Worker: {$this->selectedPayroll->worker->name} (Unit {$this->selectedPayroll->unit->code}) - Rp " . number_format($amountPaid, 0, ',', '.'),
+                        'description' => "Gaji Worker: " . ($lockedPayroll->worker->name ?? 'Worker') . " (Unit " . ($lockedPayroll->unit->code ?? '-') . ") - Rp " . number_format($amountPaid, 0, ',', '.'),
                     ]);
                 }
+
+                return $lockedPayroll->unit->code ?? '-';
             });
 
             ActivityLogger::log(
@@ -308,11 +328,22 @@ trait HasUnitPayroll
                 "Pembayaran gaji worker {$workerName} pada Unit {$unitCode} diperbarui menjadi Rp {$paidFormatted} oleh {$userName}."
             );
 
-            session()->flash('success', 'Pembayaran gaji unit ' . $this->selectedPayroll->unit->code . ' berhasil diperbarui! Perubahan sudah otomatis memperbarui PDF Resi & QR Code.');
+            session()->flash('success', 'Pembayaran gaji unit ' . $outcome . ' berhasil diperbarui! Perubahan sudah otomatis memperbarui PDF Resi & QR Code.');
         } else {
-            DB::transaction(function () use ($amountGross, $amountPaid, $photoPath) {
+            $outcome = DB::transaction(function () use ($amountGross, $amountPaid, $photoPath) {
+                $lockedPayroll = WorkerUnitPayroll::with(['worker', 'unit'])->lockForUpdate()->findOrFail($this->selectedPayroll->id);
+
+                if ($lockedPayroll->status === 'lunas' && (float) $lockedPayroll->paid_amount >= (float) $lockedPayroll->agreed_salary) {
+                    return ['blocked' => true, 'reason' => 'Kontrak upah worker ini sudah berstatus lunas.'];
+                }
+
+                $remaining = max(0.0, (float) $lockedPayroll->agreed_salary - (float) $lockedPayroll->paid_amount);
+                if ($amountGross > max(1000.0, $remaining)) {
+                    return ['blocked' => true, 'reason' => 'Nominal pembayaran melebihi sisa kontrak upah terbaru (Rp ' . number_format($remaining, 0, ',', '.') . ').'];
+                }
+
                 $payment = WorkerSalaryPayment::create([
-                    'worker_unit_payroll_id' => $this->selectedPayroll->id,
+                    'worker_unit_payroll_id' => $lockedPayroll->id,
                     'payment_date' => $this->payroll_payment_date,
                     'amount_gross' => $amountGross,
                     'loan_deduction' => 0,
@@ -325,26 +356,34 @@ trait HasUnitPayroll
                     'created_by' => Auth::id(),
                 ]);
 
-                $newPaidTotal = (float)$this->selectedPayroll->paid_amount + $amountGross;
-                $status = $newPaidTotal >= (float)$this->selectedPayroll->agreed_salary ? 'lunas' : 'berjalan';
+                $newPaidTotal = (float) $lockedPayroll->paid_amount + $amountGross;
+                $status = $newPaidTotal >= (float) $lockedPayroll->agreed_salary ? 'lunas' : 'berjalan';
 
-                $this->selectedPayroll->update([
+                $lockedPayroll->update([
                     'paid_amount' => $newPaidTotal,
                     'status' => $status,
                 ]);
 
                 CashflowTransaction::create([
-                    'project_id' => $this->selectedPayroll->project_id,
+                    'project_id' => $lockedPayroll->project_id,
+                    'unit_id' => $lockedPayroll->unit_id,
                     'type' => 'keluar',
                     'category' => 'pembayaran_tukang',
                     'amount' => $amountPaid,
                     'transaction_date' => $this->payroll_payment_date,
-                    'description' => "Gaji Worker: {$this->selectedPayroll->worker->name} (Unit {$this->selectedPayroll->unit->code}) - Rp " . number_format($amountPaid, 0, ',', '.'),
+                    'description' => "Gaji Worker: " . ($lockedPayroll->worker->name ?? 'Worker') . " (Unit " . ($lockedPayroll->unit->code ?? '-') . ") - Rp " . number_format($amountPaid, 0, ',', '.'),
                     'reference_type' => WorkerSalaryPayment::class,
                     'reference_id' => $payment->id,
                     'created_by' => Auth::id(),
                 ]);
+
+                return ['blocked' => false, 'reason' => null];
             });
+
+            if ($outcome['blocked']) {
+                $this->addError('payroll_amount_gross', $outcome['reason']);
+                return;
+            }
 
             ActivityLogger::log(
                 'PAYROLL_PAYMENT_RECORDED',

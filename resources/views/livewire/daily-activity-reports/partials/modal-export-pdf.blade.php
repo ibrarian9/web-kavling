@@ -108,7 +108,7 @@
                         <select wire:model.live="export_user_id" class="select-clean w-full text-xs font-semibold">
                             <option value="">Semua Petugas Marketing (Konsolidasi)</option>
                             @foreach($allMarketingUsers as $mUser)
-                                <option value="{{ $mUser->id }}">{{ $mUser->name }} (No. HP: {{ $mUser->phone_number ?: 'Tanpa HP' }})</option>
+                                <option value="{{ $mUser->id }}">{{ $mUser->name }} (No. HP: {{ $mUser->phone ?: 'Tanpa HP' }})</option>
                             @endforeach
                         </select>
                     </div>

@@ -61,12 +61,23 @@ class Unit extends Model
 
     public function activeProposal(): HasOne
     {
-        return $this->hasOne(PriceProposal::class)->latestOfMany();
+        return $this->hasOne(PriceProposal::class)->whereIn('status', ['menunggu', 'disetujui'])->latestOfMany();
     }
 
     public function officialDocument(): HasOne
     {
-        return $this->hasOne(OfficialDocument::class)->latestOfMany();
+        return $this->hasOne(OfficialDocument::class)->ofMany(['id' => 'max'], function ($query) {
+            $query->whereNotExists(function ($sub) {
+                $sub->selectRaw('1')
+                    ->from('unit_refunds')
+                    ->whereColumn('unit_refunds.official_document_id', 'official_documents.id');
+            });
+        });
+    }
+
+    public function officialDocuments(): HasMany
+    {
+        return $this->hasMany(OfficialDocument::class);
     }
 
     public function installment(): HasOne
@@ -133,6 +144,19 @@ class Unit extends Model
 
     public function getHasExpensesAttribute(): bool
     {
+        $hasMatCount = array_key_exists('material_purchases_count', $this->attributes);
+        $hasPayCount = array_key_exists('payrolls_count', $this->attributes);
+
+        if ($hasMatCount && (int) $this->attributes['material_purchases_count'] > 0) {
+            return true;
+        }
+        if ($hasPayCount && (int) $this->attributes['payrolls_count'] > 0) {
+            return true;
+        }
+        if ($hasMatCount && $hasPayCount) {
+            return false;
+        }
+
         $materialsLoaded = $this->relationLoaded('materialPurchases');
         $payrollsLoaded = $this->relationLoaded('payrolls');
 
@@ -146,8 +170,8 @@ class Unit extends Model
             return false;
         }
 
-        return (!$materialsLoaded && $this->materialPurchases()->exists())
-            || (!$payrollsLoaded && $this->payrolls()->exists());
+        return (!$hasMatCount && !$materialsLoaded && $this->materialPurchases()->exists())
+            || (!$hasPayCount && !$payrollsLoaded && $this->payrolls()->exists());
     }
 
 
@@ -232,7 +256,7 @@ class Unit extends Model
 
         $bookingsLoaded = $this->relationLoaded('bookings');
         if ($bookingsLoaded) {
-            $latest = $this->bookings->sortByDesc('id')->first();
+            $latest = $this->bookings->whereIn('status', ['active', 'converted'])->sortByDesc('id')->first();
             if ($latest?->buyer_name) {
                 return $latest->buyer_name;
             }
@@ -252,7 +276,7 @@ class Unit extends Model
             return $activeName;
         }
 
-        $latestName = $bookingsLoaded ? null : $this->bookings()->latest('id')->value('buyer_name');
+        $latestName = $bookingsLoaded ? null : $this->bookings()->whereIn('status', ['active', 'converted'])->latest('id')->value('buyer_name');
 
         return $latestName ?? 'Konsumen Pembeli';
     }
@@ -271,7 +295,7 @@ class Unit extends Model
 
         $bookingsLoaded = $this->relationLoaded('bookings');
         if ($bookingsLoaded) {
-            $latest = $this->bookings->sortByDesc('id')->first();
+            $latest = $this->bookings->whereIn('status', ['active', 'converted'])->sortByDesc('id')->first();
             if ($latest?->buyer_phone) {
                 return $latest->buyer_phone;
             }
@@ -291,6 +315,6 @@ class Unit extends Model
             return $activePhone;
         }
 
-        return $bookingsLoaded ? null : $this->bookings()->latest('id')->value('buyer_phone');
+        return $bookingsLoaded ? null : $this->bookings()->whereIn('status', ['active', 'converted'])->latest('id')->value('buyer_phone');
     }
 }

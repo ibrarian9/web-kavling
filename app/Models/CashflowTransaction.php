@@ -12,6 +12,7 @@ class CashflowTransaction extends Model
 
     protected $fillable = [
         'project_id',
+        'unit_id',
         'type',
         'category',
         'amount',
@@ -28,9 +29,60 @@ class CashflowTransaction extends Model
         'transaction_date' => 'date',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (self $trx) {
+            if ($trx->unit_id === null && $trx->reference_type && $trx->reference_id) {
+                $trx->unit_id = self::resolveUnitIdFromReference($trx->reference_type, (int) $trx->reference_id);
+            }
+        });
+    }
+
+    public static function resolveUnitIdFromReference(string $referenceType, int $referenceId): ?int
+    {
+        return match ($referenceType) {
+            Unit::class => Unit::where('id', $referenceId)->value('id'),
+            Booking::class => Booking::where('id', $referenceId)->value('unit_id'),
+            UnitInstallment::class => UnitInstallment::where('id', $referenceId)->value('unit_id'),
+            InstallmentPayment::class => InstallmentPayment::query()
+                ->join('unit_installments', 'unit_installments.id', '=', 'installment_payments.unit_installment_id')
+                ->where('installment_payments.id', $referenceId)
+                ->value('unit_installments.unit_id'),
+            WeeklyMaterialPurchase::class => WeeklyMaterialPurchase::where('id', $referenceId)->value('unit_id'),
+            WorkerSalaryPayment::class => WorkerSalaryPayment::query()
+                ->join('worker_unit_payrolls', 'worker_unit_payrolls.id', '=', 'worker_salary_payments.worker_unit_payroll_id')
+                ->where('worker_salary_payments.id', $referenceId)
+                ->value('worker_unit_payrolls.unit_id'),
+            UnitCommission::class => UnitCommission::where('id', $referenceId)->value('unit_id'),
+            UnitCommissionPayment::class => UnitCommissionPayment::query()
+                ->join('unit_commissions', 'unit_commissions.id', '=', 'unit_commission_payments.unit_commission_id')
+                ->where('unit_commission_payments.id', $referenceId)
+                ->value('unit_commissions.unit_id'),
+            ManualInvoice::class => ManualInvoice::where('id', $referenceId)->value('unit_id'),
+            UnitRefund::class => UnitRefund::where('id', $referenceId)->value('unit_id'),
+            default => null,
+        };
+    }
+
+    public function scopeForUnit($query, Unit $unit)
+    {
+        return $query->where(function ($q) use ($unit) {
+            $q->where('unit_id', $unit->id)
+              ->orWhere(function ($legacy) use ($unit) {
+                  $legacy->whereNull('unit_id')
+                         ->where('description', 'like', '%' . $unit->code . '%');
+              });
+        });
+    }
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class);
     }
 
     public function creator(): BelongsTo

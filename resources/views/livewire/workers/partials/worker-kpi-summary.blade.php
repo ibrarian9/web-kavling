@@ -22,7 +22,7 @@
         </div>
         <div class="mt-2 min-w-0">
             <p class="text-base sm:text-lg xl:text-2xl font-extrabold text-amber-600 font-mono tracking-tight truncate">
-                {{ \App\Models\Worker::whereIn('type', ['mandor', 'kontraktor'])->count() }} <span class="text-[10px] sm:text-xs font-normal font-sans text-slate-400">Orang</span>
+                {{ $mandorKontraktorCount ?? 0 }} <span class="text-[10px] sm:text-xs font-normal font-sans text-slate-400">Orang</span>
             </p>
             <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Penanggung jawab teknis</p>
         </div>
@@ -37,7 +37,7 @@
         </div>
         <div class="mt-2 min-w-0">
             <p class="text-base sm:text-lg xl:text-2xl font-extrabold text-emerald-700 font-mono tracking-tight truncate">
-                {{ \App\Models\Worker::where('type', 'tukang')->count() }} <span class="text-[10px] sm:text-xs font-normal font-sans text-slate-400">Orang</span>
+                {{ $tukangCount ?? 0 }} <span class="text-[10px] sm:text-xs font-normal font-sans text-slate-400">Orang</span>
             </p>
             <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Tenaga ahli & pembantu</p>
         </div>

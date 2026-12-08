@@ -139,14 +139,27 @@
         <!-- Alpine Component with Dynamic Event-driven ApexCharts rendering -->
         <div x-data="{
                  chart: null,
+                 retryTimer: null,
                  init() {
                      this.$nextTick(() => {
-                         this.initOrUpdateChart(@js($chartLabels), @js($chartMasuk), @js($chartKeluar));
+                         this.initOrUpdateChart(@js($chartLabels), @js($chartMasuk), @js($chartKeluar), 0);
                      });
                  },
-                 initOrUpdateChart(labels, masuk, keluar) {
+                 destroy() {
+                     if (this.retryTimer) {
+                         clearTimeout(this.retryTimer);
+                         this.retryTimer = null;
+                     }
+                     if (this.chart) {
+                         try { this.chart.destroy(); } catch (e) {}
+                         this.chart = null;
+                     }
+                 },
+                 initOrUpdateChart(labels, masuk, keluar, retries = 0) {
                      if (typeof ApexCharts === 'undefined') {
-                         setTimeout(() => this.initOrUpdateChart(labels, masuk, keluar), 100);
+                         if (retries >= 20) return;
+                         if (this.retryTimer) clearTimeout(this.retryTimer);
+                         this.retryTimer = setTimeout(() => this.initOrUpdateChart(labels, masuk, keluar, retries + 1), 150);
                          return;
                      }
                      const chartEl = this.$refs.chartCanvas;
@@ -276,7 +289,7 @@
             <h3 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider mb-4">Ringkasan Kas Konsolidasi per Perumahan / Proyek</h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
                 @foreach ($projectBreakdown as $pb)
-                    <div class="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl space-y-2 shadow-2xs hover:bg-white transition">
+                    <div wire:key="cf-proj-{{ $pb['id'] }}" class="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl space-y-2 shadow-2xs hover:bg-white transition">
                         <div class="font-extrabold text-slate-900 text-xs flex justify-between items-center">
                             <span>{{ $pb['name'] }}</span>
                             <span class="text-[10px] text-slate-400 font-mono">ID: #{{ $pb['id'] }}</span>

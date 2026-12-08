@@ -27,7 +27,7 @@
                     <div class="grid grid-cols-3 gap-2">
                         <div>
                             <label class="block font-bold text-slate-700 uppercase mb-1 text-[10px]">Jumlah Qty *</label>
-                            <input type="number" step="0.01" wire:model.live="edit_quantity" required class="input-clean w-full font-mono font-bold">
+                            <input type="number" step="0.01" wire:model.live.debounce.350ms="edit_quantity" required class="input-clean w-full font-mono font-bold">
                             @error('edit_quantity') <span class="text-[10px] text-rose-500 font-bold mt-1 block">{{ $message }}</span> @enderror
                         </div>
 

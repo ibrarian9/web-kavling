@@ -280,7 +280,89 @@
                 </x-button>
             </div>
 
-            <div id="dashboardTrendChart" class="w-full min-h-[300px]"></div>
+            <div x-data="{
+                     chart: null,
+                     retryTimer: null,
+                     init() {
+                         this.$nextTick(() => this.renderChart(0));
+                     },
+                     destroy() {
+                         if (this.retryTimer) {
+                             clearTimeout(this.retryTimer);
+                             this.retryTimer = null;
+                         }
+                         if (this.chart) {
+                             try { this.chart.destroy(); } catch (e) {}
+                             this.chart = null;
+                         }
+                     },
+                     renderChart(retries) {
+                         if (typeof ApexCharts === 'undefined') {
+                             if (retries >= 20) return;
+                             this.retryTimer = setTimeout(() => this.renderChart(retries + 1), 150);
+                             return;
+                         }
+                         const chartEl = this.$refs.dashboardChartCanvas;
+                         if (!chartEl) return;
+                         if (this.chart) {
+                             try { this.chart.destroy(); } catch (e) {}
+                             this.chart = null;
+                         }
+                         const options = {
+                             series: [{
+                                 name: 'Kas Masuk (Penjualan & Booking)',
+                                 data: @js($chartMasuk)
+                             }, {
+                                 name: 'Kas Keluar (Operasional & Material)',
+                                 data: @js($chartKeluar)
+                             }],
+                             chart: {
+                                 type: 'area',
+                                 height: 300,
+                                 toolbar: { show: false },
+                                 fontFamily: 'Inter, sans-serif'
+                             },
+                             colors: ['#10b981', '#f43f5e'],
+                             fill: {
+                                 type: 'gradient',
+                                 gradient: {
+                                     shadeIntensity: 1,
+                                     opacityFrom: 0.4,
+                                     opacityTo: 0.05,
+                                     stops: [0, 90, 100]
+                                 }
+                             },
+                             dataLabels: { enabled: false },
+                             stroke: { curve: 'smooth', width: 3 },
+                             xaxis: {
+                                 categories: @js($chartLabels),
+                                 labels: { style: { colors: '#64748b', fontSize: '11px', fontWeight: 600 } }
+                             },
+                             yaxis: {
+                                 labels: {
+                                     style: { colors: '#64748b', fontSize: '11px' },
+                                     formatter: function (val) {
+                                         return 'Rp ' + (val / 1000000).toFixed(0) + ' Jt';
+                                     }
+                                 }
+                             },
+                             tooltip: {
+                                 y: {
+                                     formatter: function (val) {
+                                         return 'Rp ' + new Intl.NumberFormat('id-ID').format(val);
+                                     }
+                                 }
+                             },
+                             grid: { borderColor: '#f1f5f9' },
+                             legend: { position: 'top', horizontalAlign: 'right', fontWeight: 600 }
+                         };
+                         this.chart = new ApexCharts(chartEl, options);
+                         this.chart.render();
+                     }
+                 }"
+                 wire:ignore>
+                <div id="dashboardTrendChart" x-ref="dashboardChartCanvas" class="w-full min-h-[300px]"></div>
+            </div>
         </div>
     @endif
 
@@ -294,7 +376,7 @@
             <span class="text-[11px] font-medium text-slate-500">Klik untuk langsung loncat halaman</span>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 {{ $user->isMarketing() ? 'lg:grid-cols-5' : 'lg:grid-cols-6' }} gap-3.5">
+        <div class="grid grid-cols-2 sm:grid-cols-3 {{ ($user->isMarketing() || $user->isPengawasProject()) ? 'lg:grid-cols-5' : 'lg:grid-cols-6' }} gap-3.5">
             <!-- Shortcut 1: Proyek -->
             <a href="{{ route('projects.index') }}" wire:navigate.hover class="p-3.5 rounded-2xl border border-slate-200/80 hover:border-purple-300 hover:bg-purple-50/40 transition-all duration-150 text-left group flex flex-col justify-between shadow-2xs">
                 <div class="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center mb-2 group-hover:scale-110 transition">
@@ -396,17 +478,19 @@
                 </a>
             @endif
 
-            <!-- Shortcut 6: Proyek Eksternal (Admin / Pengawas) vs Panduan (Marketing) vs Cicilan (Lainnya) -->
-            @if($user->isAdmin() || $user->isPengawasProject())
-                <a href="{{ route('external-projects.index') }}" wire:navigate.hover class="p-3.5 rounded-2xl border border-slate-200/80 hover:border-sky-300 hover:bg-sky-50/40 transition-all duration-150 text-left group flex flex-col justify-between shadow-2xs">
-                    <div class="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center mb-2 group-hover:scale-110 transition">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5m0 0h5m-5 0v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+            <!-- Shortcut 6: Refund Unit (Admin) vs Panduan (Marketing) vs Cicilan (Founder/Finance/Supervisor) -->
+            @if($user->isAdmin())
+                <a href="{{ route('unit-refunds.index') }}" wire:navigate.hover class="p-3.5 rounded-2xl border border-slate-200/80 hover:border-rose-300 hover:bg-rose-50/40 transition-all duration-150 text-left group flex flex-col justify-between shadow-2xs">
+                    <div class="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center mb-2 group-hover:scale-110 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
                     </div>
                     <div>
-                        <p class="font-extrabold text-xs text-slate-800 group-hover:text-sky-700">Proyek Luar</p>
-                        <p class="text-[10px] text-slate-500 mt-0.5">Pekerjaan eksternal</p>
+                        <p class="font-extrabold text-xs text-slate-800 group-hover:text-rose-700">Refund Unit</p>
+                        <p class="text-[10px] text-slate-500 mt-0.5">Pembatalan & surat refund</p>
                     </div>
                 </a>
+            @elseif($user->isPengawasProject())
+                {{-- Pengawas Project memiliki 5 pintasan utama (Proyek Luar khusus Founder) --}}
             @elseif($user->isMarketing())
                 <a href="{{ route('tutorial.index') }}" wire:navigate.hover class="p-3.5 rounded-2xl border border-slate-200/80 hover:border-sky-300 hover:bg-sky-50/40 transition-all duration-150 text-left group flex flex-col justify-between shadow-2xs">
                     <div class="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center mb-2 group-hover:scale-110 transition">
@@ -821,85 +905,4 @@
             @endif
         @endif
     </div>
-
-    <!-- Script Chart Real-time Trend ApexCharts (Non-Marketing, Non-Admin, & Non-Pengawas Only) -->
-    @if(!$user->isMarketing() && !$user->isAdmin() && !$user->isPengawasProject())
-        <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                initDashboardChart();
-            });
-
-            document.addEventListener('livewire:navigated', function () {
-                initDashboardChart();
-            });
-
-            Livewire.hook('commit', ({ succeed }) => {
-                succeed(() => {
-                    setTimeout(() => {
-                        initDashboardChart();
-                    }, 100);
-                });
-            });
-
-            function initDashboardChart() {
-                const chartEl = document.getElementById('dashboardTrendChart');
-                if (!chartEl) return;
-
-                chartEl.innerHTML = '';
-
-                const options = {
-                    series: [{
-                        name: 'Kas Masuk (Penjualan & Booking)',
-                        data: @json($chartMasuk)
-                    }, {
-                        name: 'Kas Keluar (Operasional & Material)',
-                        data: @json($chartKeluar)
-                    }],
-                    chart: {
-                        type: 'area',
-                        height: 300,
-                        toolbar: { show: false },
-                        fontFamily: 'Inter, sans-serif'
-                    },
-                    colors: ['#10b981', '#f43f5e'],
-                    fill: {
-                        type: 'gradient',
-                        gradient: {
-                            shadeIntensity: 1,
-                            opacityFrom: 0.4,
-                            opacityTo: 0.05,
-                            stops: [0, 90, 100]
-                        }
-                    },
-                    dataLabels: { enabled: false },
-                    stroke: { curve: 'smooth', width: 3 },
-                    xaxis: {
-                        categories: @json($chartLabels),
-                        labels: { style: { colors: '#64748b', fontSize: '11px', fontWeight: 600 } }
-                    },
-                    yaxis: {
-                        labels: {
-                            style: { colors: '#64748b', fontSize: '11px' },
-                            formatter: function (val) {
-                                return 'Rp ' + (val / 1000000).toFixed(0) + ' Jt';
-                            }
-                        }
-                    },
-                    tooltip: {
-                        y: {
-                            formatter: function (val) {
-                                return 'Rp ' + new Intl.NumberFormat('id-ID').format(val);
-                            }
-                        }
-                    },
-                    grid: { borderColor: '#f1f5f9' },
-                    legend: { position: 'top', horizontalAlign: 'right', fontWeight: 600 }
-                };
-
-                const chart = new ApexCharts(chartEl, options);
-                chart.render();
-            }
-        </script>
-    @endif
 </div>

@@ -6,6 +6,32 @@
              loading: false, 
              progress: 0, 
              timer: null,
+             _onNavigating: null,
+             _onNavigated: null,
+             _onBeforeUnload: null,
+             _onDocClick: null,
+             init() {
+                 this._onNavigating = () => this.start();
+                 this._onNavigated = () => this.finish();
+                 this._onBeforeUnload = () => this.start();
+                 this._onDocClick = (e) => {
+                     const a = e.target.closest('a');
+                     if (a && a.href && !a.href.startsWith('#') && !a.target && !a.hasAttribute('download') && a.origin === window.location.origin) {
+                         this.start();
+                     }
+                 };
+                 document.addEventListener('livewire:navigating', this._onNavigating);
+                 document.addEventListener('livewire:navigated', this._onNavigated);
+                 window.addEventListener('beforeunload', this._onBeforeUnload);
+                 document.addEventListener('click', this._onDocClick);
+             },
+             destroy() {
+                 if (this.timer) { clearInterval(this.timer); this.timer = null; }
+                 if (this._onNavigating) document.removeEventListener('livewire:navigating', this._onNavigating);
+                 if (this._onNavigated) document.removeEventListener('livewire:navigated', this._onNavigated);
+                 if (this._onBeforeUnload) window.removeEventListener('beforeunload', this._onBeforeUnload);
+                 if (this._onDocClick) document.removeEventListener('click', this._onDocClick);
+             },
              start() {
                  this.loading = true;
                  this.progress = 15;
@@ -18,24 +44,13 @@
              },
              finish() {
                  this.progress = 100;
-                 if (this.timer) clearInterval(this.timer);
+                 if (this.timer) { clearInterval(this.timer); this.timer = null; }
                  setTimeout(() => {
                      this.loading = false;
                      setTimeout(() => { this.progress = 0; }, 300);
                  }, 250);
              }
          }"
-         x-init="
-             document.addEventListener('livewire:navigating', () => start());
-             document.addEventListener('livewire:navigated', () => finish());
-             window.addEventListener('beforeunload', () => start());
-             document.addEventListener('click', (e) => {
-                 const a = e.target.closest('a');
-                 if (a && a.href && !a.href.startsWith('#') && !a.target && !a.hasAttribute('download') && a.origin === window.location.origin) {
-                     start();
-                 }
-             });
-         "
          class="absolute top-0 left-0 right-0 h-1 z-50 overflow-hidden pointer-events-none bg-slate-100/50">
         <div x-show="loading" 
              x-transition:leave="transition ease-out duration-300"

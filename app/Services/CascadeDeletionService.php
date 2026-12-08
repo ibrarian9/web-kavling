@@ -11,6 +11,8 @@ use App\Models\PriceProposal;
 use App\Models\Project;
 use App\Models\ProjectPayment;
 use App\Models\Unit;
+use App\Models\UnitCommission;
+use App\Models\UnitCommissionPayment;
 use App\Models\UnitInstallment;
 use App\Models\UnitRefund;
 use App\Models\WeeklyMaterialPurchase;
@@ -89,6 +91,22 @@ class CascadeDeletionService
                 WeeklyMaterialPurchase::whereIn('id', $materialPurchaseIds)->delete();
             }
 
+            // 4b. Clean up Unit Commissions, Commission Payments & their Cashflow Transactions
+            $commissionIds = UnitCommission::where('unit_id', $unitId)->pluck('id');
+            if ($commissionIds->count() > 0) {
+                $commissionPaymentIds = UnitCommissionPayment::whereIn('unit_commission_id', $commissionIds)->pluck('id');
+                if ($commissionPaymentIds->count() > 0) {
+                    CashflowTransaction::where('reference_type', UnitCommissionPayment::class)
+                        ->whereIn('reference_id', $commissionPaymentIds)
+                        ->delete();
+                    UnitCommissionPayment::whereIn('id', $commissionPaymentIds)->delete();
+                }
+                CashflowTransaction::where('reference_type', UnitCommission::class)
+                    ->whereIn('reference_id', $commissionIds)
+                    ->delete();
+                UnitCommission::whereIn('id', $commissionIds)->delete();
+            }
+
             // 5. Clean up Direct Cashflow Transactions tied to Unit
             CashflowTransaction::where('reference_type', Unit::class)
                 ->where('reference_id', $unitId)
@@ -145,6 +163,22 @@ class CascadeDeletionService
                     ->whereIn('reference_id', $projectPaymentIds)
                     ->delete();
                 ProjectPayment::whereIn('id', $projectPaymentIds)->delete();
+            }
+
+            // 2b. Clean up any remaining Project-level Unit Commissions & their Cashflow Transactions
+            $projectCommissionIds = UnitCommission::where('project_id', $projectId)->pluck('id');
+            if ($projectCommissionIds->count() > 0) {
+                $projectCommPaymentIds = UnitCommissionPayment::whereIn('unit_commission_id', $projectCommissionIds)->pluck('id');
+                if ($projectCommPaymentIds->count() > 0) {
+                    CashflowTransaction::where('reference_type', UnitCommissionPayment::class)
+                        ->whereIn('reference_id', $projectCommPaymentIds)
+                        ->delete();
+                    UnitCommissionPayment::whereIn('id', $projectCommPaymentIds)->delete();
+                }
+                CashflowTransaction::where('reference_type', UnitCommission::class)
+                    ->whereIn('reference_id', $projectCommissionIds)
+                    ->delete();
+                UnitCommission::whereIn('id', $projectCommissionIds)->delete();
             }
 
             // 3. Delete Worker Assignments for the Project

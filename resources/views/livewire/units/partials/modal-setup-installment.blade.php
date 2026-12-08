@@ -20,7 +20,7 @@
                 </div>
                 <x-currency-input 
                     label="Total Harga Unit Kesepakatan (Rp)" 
-                    model="setup_total_price" 
+                    model="setup_total_price.live" 
                     :value="$setup_total_price"
                     placeholder="150.000.000"
                     badgeColor="blue"
@@ -30,7 +30,7 @@
 
             <x-currency-input 
                 label="Total Uang Muka / DP Kesepakatan (Rp)" 
-                model="setup_down_payment" 
+                model="setup_down_payment.live" 
                 :value="$setup_down_payment"
                 placeholder="30.000.000"
                 badgeColor="emerald"
@@ -41,7 +41,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1 text-xs uppercase tracking-wider">Tenor (Kali Cicilan) <span class="text-rose-500">*</span></label>
-                    <input type="number" min="1" max="120" wire:model.live="setup_installment_count" wire:change="calculateMonthlyInstallment" class="input-clean w-full text-xs sm:text-sm">
+                    <input type="number" min="1" max="120" wire:model.live.debounce.350ms="setup_installment_count" class="input-clean w-full text-xs sm:text-sm">
                 </div>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1 text-xs uppercase tracking-wider">Tanggal Mulai Skema <span class="text-rose-500">*</span></label>

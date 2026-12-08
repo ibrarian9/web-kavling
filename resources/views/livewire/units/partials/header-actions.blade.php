@@ -288,7 +288,7 @@
             @if($canViewUnitInstallments)
                 <!-- 3. Booking Fee / Tanda Jadi Unit (Financial Metric) -->
                 @php
-                    $activeB = $unit->activeBooking ?? $unit->bookings->first();
+                    $activeB = $unit->activeBooking;
                     $bookingFeeAmount = $activeB ? $activeB->booking_amount : 5000000;
                 @endphp
                 <div class="card-clean p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 border-teal-200/80 bg-gradient-to-br from-white to-teal-50/30">

@@ -14,9 +14,9 @@ class SetupInstallmentSchemeAction
     {
         return DB::transaction(function () use ($data, $editingId) {
             if ($editingId) {
-                $installment = UnitInstallment::with(['unit', 'payments'])->findOrFail($editingId);
-                $totalPaidSoFar = (float)$data['down_payment'] + (float)$installment->payments->sum('amount_paid');
-                $status = ($totalPaidSoFar >= (float)$data['total_price']) ? 'lunas' : 'berjalan';
+                $installment = UnitInstallment::with(['unit.activeBooking', 'payments'])->lockForUpdate()->findOrFail($editingId);
+                $totalPaidSoFar = (float) $data['down_payment'] + (float) $installment->payments->sum('amount_paid');
+                $status = ($totalPaidSoFar >= (float) $data['total_price']) ? 'lunas' : 'berjalan';
 
                 $installment->update([
                     'unit_id' => $data['unit_id'],
@@ -29,10 +29,37 @@ class SetupInstallmentSchemeAction
                     'status' => $status,
                 ]);
 
+                $booking = $installment->unit?->activeBooking;
+                $alreadyPaid = $booking ? max((float) $booking->dp_amount, (float) $booking->booking_amount) : 0.0;
+                $netDpCashflow = max(0.0, (float) $data['down_payment'] - $alreadyPaid);
+
+                $dpCashflow = CashflowTransaction::where('reference_type', UnitInstallment::class)
+                    ->where('reference_id', $installment->id)
+                    ->first();
+                if ($netDpCashflow > 0) {
+                    if ($dpCashflow) {
+                        $dpCashflow->update([
+                            'amount' => $netDpCashflow,
+                            'transaction_date' => $data['start_date'],
+                        ]);
+                    }
+                } elseif ($dpCashflow) {
+                    $dpCashflow->delete();
+                }
+
                 $unitCode = $installment->unit->code ?? '-';
                 ActivityLogger::log('INSTALLMENT_SCHEME_UPDATED', "Skema cicilan Unit {$unitCode} diperbarui.");
 
                 return $installment;
+            }
+
+            $unit = Unit::with(['project', 'activeBooking'])->lockForUpdate()->find($data['unit_id']);
+
+            $existingActive = UnitInstallment::where('unit_id', $data['unit_id'])
+                ->where('status', '!=', 'dibatalkan')
+                ->first();
+            if ($existingActive) {
+                return $existingActive;
             }
 
             $installment = UnitInstallment::create([
@@ -46,14 +73,14 @@ class SetupInstallmentSchemeAction
                 'status' => 'berjalan',
             ]);
 
-            $unit = Unit::with(['project', 'activeBooking'])->find($data['unit_id']);
             $booking = $unit ? $unit->activeBooking : null;
-            $alreadyPaid = $booking ? max((float)$booking->dp_amount, (float)$booking->booking_amount) : 0;
-            $netDpCashflow = max(0, (float)$data['down_payment'] - $alreadyPaid);
+            $alreadyPaid = $booking ? max((float) $booking->dp_amount, (float) $booking->booking_amount) : 0.0;
+            $netDpCashflow = max(0.0, (float) $data['down_payment'] - $alreadyPaid);
 
             if ($netDpCashflow > 0 && $unit) {
                 CashflowTransaction::create([
                     'project_id' => $unit->project_id,
+                    'unit_id' => $unit->id,
                     'type' => 'masuk',
                     'category' => 'pembayaran_cicilan_pembeli',
                     'amount' => $netDpCashflow,

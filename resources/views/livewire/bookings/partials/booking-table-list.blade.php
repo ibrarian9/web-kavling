@@ -122,6 +122,10 @@
                                     @endif
                                 </x-action-dropdown>
                             @endif
+                        @elseif ($b->status === 'converted' && $b->unit_id && auth()->user()->isAdminOrFounder())
+                            <a href="{{ route('unit-refunds.index', ['refundUnit' => $b->unit_id]) }}" wire:navigate.hover class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition" title="Proses Refund Unit & Terbitkan Surat Refund">
+                                <span>Refund Unit</span>
+                            </a>
                         @else
                             <span class="text-slate-300 text-xs italic">-</span>
                         @endif

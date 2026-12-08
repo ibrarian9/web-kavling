@@ -13,10 +13,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Livewire\WithPagination;
 
 class Show extends Component
 {
     use WithFileUploads;
+    use WithPagination;
 
     public $projectId;
     public string $statusFilter = '';
@@ -77,7 +79,9 @@ class Show extends Component
 
     public function openSiteplanUnitModal($id): void
     {
-        $this->selectedSiteplanUnit = Unit::with(['project', 'proposals.proposer', 'officialDocument', 'installment.payments', 'assignments.worker'])->find((int) $id);
+        $this->selectedSiteplanUnit = Unit::with(['project', 'proposals.proposer', 'officialDocument', 'installment.payments', 'assignments.worker'])
+            ->where('project_id', $this->projectId)
+            ->find((int) $id);
         if ($this->selectedSiteplanUnit) {
             $this->showSiteplanModal = true;
         }
@@ -192,7 +196,8 @@ class Show extends Component
             'legacy_code.unique' => 'Kode unit "' . strtoupper($this->legacy_code) . '" sudah terdaftar pada proyek ini! Kode unit tidak boleh sama.',
         ]);
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($user) {
+        \App\Services\LetterNumberService::withLock($this->legacy_sale_date, function () use ($user) {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($user) {
             $project = Project::findOrFail($this->projectId);
 
             // 1. Create Unit with status 'terjual'
@@ -254,12 +259,12 @@ class Show extends Component
                 'issued_at' => $this->legacy_sale_date,
             ]);
 
-            // 5. Create UnitInstallment & InstallmentPayment (LUNAS 100%)
+            // 5. Create UnitInstallment & InstallmentPayment (LUNAS 100%, down_payment = 0 agar tidak double-count dengan payment)
             $installment = \App\Models\UnitInstallment::create([
                 'unit_id' => $unit->id,
                 'official_document_id' => $officialDoc->id,
                 'total_price' => $this->legacy_final_selling_price,
-                'down_payment' => $this->legacy_final_selling_price,
+                'down_payment' => 0,
                 'installment_count' => 1,
                 'installment_amount' => $this->legacy_final_selling_price,
                 'start_date' => $this->legacy_sale_date,
@@ -295,6 +300,7 @@ class Show extends Component
                 'LEGACY_UNIT_CREATED',
                 "Founder mencatat unit historis terjual & lunas 100%: Kode Unit {$unit->code} ({$this->legacy_buyer_name} - Rp " . number_format($this->legacy_final_selling_price, 0, ',', '.') . ")"
             );
+            });
         });
 
         session()->flash('success', 'Penjualan unit masa lalu atas nama ' . $this->legacy_buyer_name . ' (Unit ' . $this->legacy_code . ') berhasil dicatat!');
@@ -312,23 +318,7 @@ class Show extends Component
         $unit = Unit::where('project_id', $this->projectId)->where('id', $unitId)->firstOrFail();
         $code = $unit->code;
 
-        DB::transaction(function () use ($unit) {
-            \App\Models\WorkerAssignment::where('unit_id', $unit->id)->delete();
-            \App\Models\WorkerUnitPayroll::where('unit_id', $unit->id)->delete();
-            \App\Models\WeeklyMaterialPurchase::where('unit_id', $unit->id)->delete();
-
-            if ($unit->installment) {
-                \App\Models\InstallmentPayment::where('unit_installment_id', $unit->installment->id)->delete();
-                $unit->installment->delete();
-            }
-
-            \App\Models\Booking::where('unit_id', $unit->id)->delete();
-            \App\Models\PriceProposal::where('unit_id', $unit->id)->delete();
-            \App\Models\OfficialDocument::where('unit_id', $unit->id)->delete();
-            \App\Models\ManualInvoice::where('unit_id', $unit->id)->update(['unit_id' => null]);
-
-            $unit->delete();
-        });
+        \App\Services\CascadeDeletionService::deleteUnit($unit);
 
         session()->flash('success', 'Unit ' . $code . ' berhasil dihapus dari proyek!');
     }
@@ -360,6 +350,8 @@ class Show extends Component
                 $sourceMenu = '🏗️ Menu Detail Proyek (Lahan & Operasional)';
             } elseif ($t->reference_type === \App\Models\WorkerSalaryPayment::class) {
                 $sourceMenu = '👷 Menu Penggajian Worker / Detail Unit';
+            } elseif ($t->reference_type === \App\Models\UnitRefund::class) {
+                $sourceMenu = '↩️ Menu Refund Unit & Surat Refund';
             }
         } else {
             $descLower = strtolower($t->description ?? '');
@@ -463,6 +455,18 @@ class Show extends Component
                     $inputtedBy['name'] = $sp->creator->name ?? $inputtedBy['name'];
                     $approvedBy['notes'] = 'Penggajian pekerja lapangan dikonfirmasi & dibayarkan';
                 }
+            } elseif ($t->reference_type === \App\Models\UnitRefund::class) {
+                $rf = \App\Models\UnitRefund::with(['unit', 'creator'])->find($t->reference_id);
+                if ($rf) {
+                    $referenceDetail = [
+                        'type' => 'Refund Pembatalan Unit',
+                        'number' => $rf->refund_number,
+                        'recipient' => $rf->buyer_name,
+                        'creator' => $rf->creator->name ?? 'Admin/Founder',
+                    ];
+                    $inputtedBy['name'] = $rf->creator->name ?? $inputtedBy['name'];
+                    $approvedBy['notes'] = 'Pengembalian dana refund Unit ' . ($rf->unit->code ?? '-') . ' (' . $rf->refund_method . ')';
+                }
             }
         }
 
@@ -558,26 +562,28 @@ class Show extends Component
 
         // EDIT MODE
         if ($this->editingPaymentId) {
-            $payment = ProjectPayment::where('project_id', $this->projectId)->findOrFail($this->editingPaymentId);
-            $updateData = [
-                'payment_date' => $this->payment_date,
-                'amount_paid' => $this->payment_amount,
-                'payment_method' => $this->payment_method,
-                'notes' => $this->payment_notes,
-            ];
-            if ($photoPath) {
-                $updateData['receipt_photo_path'] = $photoPath;
-            }
-            $payment->update($updateData);
+            DB::transaction(function () use ($project, $photoPath) {
+                $payment = ProjectPayment::where('project_id', $this->projectId)->lockForUpdate()->findOrFail($this->editingPaymentId);
+                $updateData = [
+                    'payment_date' => $this->payment_date,
+                    'amount_paid' => $this->payment_amount,
+                    'payment_method' => $this->payment_method,
+                    'notes' => $this->payment_notes,
+                ];
+                if ($photoPath) {
+                    $updateData['receipt_photo_path'] = $photoPath;
+                }
+                $payment->update($updateData);
 
-            // Sync related CashflowTransaction
-            CashflowTransaction::where('reference_type', ProjectPayment::class)
-                ->where('reference_id', $payment->id)
-                ->update([
-                    'amount' => $this->payment_amount,
-                    'transaction_date' => $this->payment_date,
-                    'description' => 'Pembayaran Lahan Proyek ' . $project->name . ' ke Penjual Tanah (' . $this->payment_method . ')',
-                ]);
+                // Sync related CashflowTransaction
+                CashflowTransaction::where('reference_type', ProjectPayment::class)
+                    ->where('reference_id', $payment->id)
+                    ->update([
+                        'amount' => $this->payment_amount,
+                        'transaction_date' => $this->payment_date,
+                        'description' => 'Pembayaran Lahan Proyek ' . $project->name . ' ke Penjual Tanah (' . $this->payment_method . ')',
+                    ]);
+            });
 
             \App\Services\ActivityLogger::log('PROJECT_PAYMENT_UPDATED', "Pembayaran lahan Proyek {$project->name} sebesar Rp " . number_format($this->payment_amount, 0, ',', '.') . " diperbarui.");
             session()->flash('success', 'Data pembayaran lahan berhasil diperbarui! Arus Kas otomatis disesuaikan.');
@@ -586,28 +592,30 @@ class Show extends Component
         }
 
         // CREATE MODE
-        $payment = ProjectPayment::create([
-            'project_id' => $project->id,
-            'payment_date' => $this->payment_date,
-            'amount_paid' => $this->payment_amount,
-            'payment_method' => $this->payment_method,
-            'notes' => $this->payment_notes,
-            'receipt_photo_path' => $photoPath,
-            'created_by' => auth()->id(),
-        ]);
+        DB::transaction(function () use ($project, $photoPath) {
+            $payment = ProjectPayment::create([
+                'project_id' => $project->id,
+                'payment_date' => $this->payment_date,
+                'amount_paid' => $this->payment_amount,
+                'payment_method' => $this->payment_method,
+                'notes' => $this->payment_notes,
+                'receipt_photo_path' => $photoPath,
+                'created_by' => auth()->id(),
+            ]);
 
-        // Auto record in Cashflow Transactions as Kas Keluar (Pengeluaran Pembelian Lahan)
-        CashflowTransaction::create([
-            'project_id' => $project->id,
-            'type' => 'keluar',
-            'category' => 'operasional',
-            'amount' => $this->payment_amount,
-            'transaction_date' => $this->payment_date,
-            'description' => 'Pembayaran Lahan Proyek ' . $project->name . ' ke Penjual Tanah (' . $this->payment_method . ')',
-            'reference_type' => ProjectPayment::class,
-            'reference_id' => $payment->id,
-            'created_by' => auth()->id(),
-        ]);
+            // Auto record in Cashflow Transactions as Kas Keluar (Pengeluaran Pembelian Lahan)
+            CashflowTransaction::create([
+                'project_id' => $project->id,
+                'type' => 'keluar',
+                'category' => 'operasional',
+                'amount' => $this->payment_amount,
+                'transaction_date' => $this->payment_date,
+                'description' => 'Pembayaran Lahan Proyek ' . $project->name . ' ke Penjual Tanah (' . $this->payment_method . ')',
+                'reference_type' => ProjectPayment::class,
+                'reference_id' => $payment->id,
+                'created_by' => auth()->id(),
+            ]);
+        });
 
         \App\Services\ActivityLogger::log('PROJECT_PAYMENT_CREATED', "Pembayaran lahan Proyek {$project->name} sebesar Rp " . number_format($this->payment_amount, 0, ',', '.') . " dicatat di Arus Kas.");
 
@@ -623,14 +631,16 @@ class Show extends Component
             return;
         }
 
-        $payment = ProjectPayment::where('project_id', $this->projectId)->findOrFail($paymentId);
-        
-        // Remove related CashflowTransaction if present
-        CashflowTransaction::where('reference_type', ProjectPayment::class)
-            ->where('reference_id', $payment->id)
-            ->delete();
+        DB::transaction(function () use ($paymentId) {
+            $payment = ProjectPayment::where('project_id', $this->projectId)->lockForUpdate()->findOrFail($paymentId);
 
-        $payment->delete();
+            // Remove related CashflowTransaction if present
+            CashflowTransaction::where('reference_type', ProjectPayment::class)
+                ->where('reference_id', $payment->id)
+                ->delete();
+
+            $payment->delete();
+        });
 
         \App\Services\ActivityLogger::log('PROJECT_PAYMENT_DELETED', "Catatan pembayaran lahan proyek (ID #{$paymentId}) dihapus.");
 
@@ -651,11 +661,11 @@ class Show extends Component
         }
 
         $trx = CashflowTransaction::where('project_id', $this->projectId)->findOrFail($id);
-        $trx->delete();
+        app(\App\Actions\Cashflow\DeleteCashflowTransactionAction::class)->execute($trx);
 
-        \App\Services\ActivityLogger::log('CASHFLOW_DELETED', "Transaksi mutasi kas proyek (ID #{$id}) dihapus.");
+        \App\Services\ActivityLogger::log('CASHFLOW_DELETED', "Transaksi mutasi kas proyek (ID #{$id}) beserta data sumber terkait dihapus.");
 
-        session()->flash('success', 'Transaksi mutasi kas proyek berhasil dihapus.');
+        session()->flash('success', 'Transaksi mutasi kas proyek beserta data sumber terikat berhasil dihapus.');
     }
 
     public function render()
@@ -756,8 +766,8 @@ class Show extends Component
                 $sellingPrice = (float)$prop->proposed_price;
             }
 
-            // Get buyer name & booking paid amount from already eager-loaded bookings (0 queries)
-            $booking = $unit->bookings->sortByDesc('id')->first();
+            // Get buyer name & booking paid amount from active/converted bookings only (excludes refunded/cancelled)
+            $booking = $unit->activeBooking ?? $unit->bookings->whereIn('status', ['active', 'converted'])->sortByDesc('id')->first();
             if ($booking) {
                 if ($buyerName === '-') {
                     $buyerName = $booking->buyer_name;
@@ -775,7 +785,12 @@ class Show extends Component
             }
 
             // Include pre-aggregated Manual Invoice payments linked to unit (0 queries)
-            $paidAmount += (float) ($manualInvoiceSumsByUnit[$unit->id] ?? 0);
+            if ($isSold) {
+                $paidAmount += (float) ($manualInvoiceSumsByUnit[$unit->id] ?? 0);
+            } else {
+                $buyerName = '-';
+                $paidAmount = 0;
+            }
 
             $remainingAmount = max(0, $sellingPrice - $paidAmount);
             $profit = 0;
@@ -826,18 +841,40 @@ class Show extends Component
 
         $occupancyRate = $commercialCount > 0 ? round(($soldUnits / $commercialCount) * 100, 1) : 0;
 
-        // Project Cashflow Transactions
-        $cashflowTransactions = CashflowTransaction::with('creator')
-            ->where('project_id', $project->id)
-            ->latest('transaction_date')
-            ->latest('id')
-            ->get();
-
-        CashflowTransaction::preloadReferenceReceiptPaths($cashflowTransactions);
-
-        $cashflowMasuk = $cashflowTransactions->where('type', 'masuk')->sum('amount');
-        $cashflowKeluar = $cashflowTransactions->where('type', 'keluar')->sum('amount');
+        // Project Cashflow KPI Summary (1 lightweight aggregate query across all tabs)
+        $cashflowStats = CashflowTransaction::where('project_id', $project->id)
+            ->selectRaw("
+                COUNT(*) as total_count,
+                COALESCE(SUM(CASE WHEN type = 'masuk' THEN amount ELSE 0 END), 0) as total_masuk,
+                COALESCE(SUM(CASE WHEN type = 'keluar' THEN amount ELSE 0 END), 0) as total_keluar
+            ")
+            ->first();
+        $cashflowCount = (int) ($cashflowStats->total_count ?? 0);
+        $cashflowMasuk = (float) ($cashflowStats->total_masuk ?? 0);
+        $cashflowKeluar = (float) ($cashflowStats->total_keluar ?? 0);
         $cashflowNet = $cashflowMasuk - $cashflowKeluar;
+
+        // Paginate Cashflow Transactions ONLY when Tab Arus Kas Proyek is active
+        if ($this->activeTab === 'cashflow') {
+            $cashflowTransactions = CashflowTransaction::with('creator')
+                ->where('project_id', $project->id)
+                ->latest('transaction_date')
+                ->latest('id')
+                ->paginate(15, ['*'], 'cf_page');
+
+            CashflowTransaction::preloadReferenceReceiptPaths($cashflowTransactions->getCollection());
+        } else {
+            $cashflowTransactions = new \Illuminate\Pagination\LengthAwarePaginator(
+                [],
+                $cashflowCount,
+                15,
+                1,
+                [
+                    'path' => \Illuminate\Pagination\LengthAwarePaginator::resolveCurrentPath(),
+                    'pageName' => 'cf_page',
+                ]
+            );
+        }
 
         // Project Payments List (reused from already eager-loaded $project->payments, 0 extra queries)
         $projectPaymentsList = $project->payments
@@ -890,6 +927,7 @@ class Show extends Component
             'totalProjectProfit' => $totalProjectProfit,
             'occupancyRate' => $occupancyRate,
             'cashflowTransactions' => $cashflowTransactions,
+            'cashflowCount' => $cashflowCount,
             'cashflowMasuk' => $cashflowMasuk,
             'cashflowKeluar' => $cashflowKeluar,
             'cashflowNet' => $cashflowNet,

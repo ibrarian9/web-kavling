@@ -59,8 +59,31 @@ class Index extends Component
         $this->showModal = true;
     }
 
+    protected function pengawasCanManageWorker(Worker $worker): bool
+    {
+        $user = auth()->user();
+        if (!$user || !$user->isPengawasProject()) {
+            return true;
+        }
+
+        $assignedIds = $user->assignedProjectIds();
+        $hasActiveAssignments = $worker->activeAssignments()->exists();
+        if (!$hasActiveAssignments) {
+            return true;
+        }
+
+        return $worker->activeAssignments()->whereIn('project_id', $assignedIds)->exists();
+    }
+
     public function edit(Worker $worker): void
     {
+        if (!$this->pengawasCanManageWorker($worker)) {
+            $err = 'Akses ditolak. Pekerja ini bertugas pada proyek di luar pengawasan Anda.';
+            session()->flash('error', $err);
+            $this->dispatch('notify', ['type' => 'error', 'title' => 'Akses Ditolak', 'message' => $err]);
+            return;
+        }
+
         $this->resetValidation();
         $this->editingId = $worker->id;
         $this->name = $worker->name;
@@ -79,6 +102,13 @@ class Index extends Component
 
         if ($this->editingId) {
             $worker = Worker::findOrFail($this->editingId);
+            if (!$this->pengawasCanManageWorker($worker)) {
+                $err = 'Akses ditolak. Pekerja ini bertugas pada proyek di luar pengawasan Anda.';
+                session()->flash('error', $err);
+                $this->dispatch('notify', ['type' => 'error', 'title' => 'Akses Ditolak', 'message' => $err]);
+                $this->showModal = false;
+                return;
+            }
             $worker->update($validated);
             \App\Services\ActivityLogger::log('WORKER_UPDATED', "Data pekerja {$worker->name} ({$worker->type}) diperbarui.");
             $msg = 'Data pekerja berhasil diperbarui.';
@@ -105,6 +135,13 @@ class Index extends Component
 
     public function toggleStatus(Worker $worker): void
     {
+        if (!$this->pengawasCanManageWorker($worker)) {
+            $err = 'Akses ditolak. Pekerja ini bertugas pada proyek di luar pengawasan Anda.';
+            session()->flash('error', $err);
+            $this->dispatch('notify', ['type' => 'error', 'title' => 'Akses Ditolak', 'message' => $err]);
+            return;
+        }
+
         $newStatus = $worker->status === 'active' ? 'inactive' : 'active';
         $worker->update(['status' => $newStatus]);
         \App\Services\ActivityLogger::log('WORKER_STATUS_TOGGLED', "Status pekerja {$worker->name} diubah menjadi {$newStatus}.");
@@ -115,8 +152,14 @@ class Index extends Component
 
     public function openAssignModal(Worker $worker): void
     {
+        $user = auth()->user();
         $this->assignWorkerId = $worker->id;
-        $this->assignProjectId = \App\Models\Project::first()?->id;
+        if ($user && $user->isPengawasProject()) {
+            $assignedIds = $user->assignedProjectIds();
+            $this->assignProjectId = $assignedIds[0] ?? null;
+        } else {
+            $this->assignProjectId = \App\Models\Project::first()?->id;
+        }
         $this->assignUnitId = null;
         $this->assignedRole = $worker->type === 'mandor' ? 'Mandor Utama Proyek' : ($worker->type === 'kontraktor' ? 'Kontraktor Utama Proyek' : 'Tukang Konstruksi Unit');
         $this->showAssignModal = true;
@@ -135,6 +178,26 @@ class Index extends Component
             'assignUnitId' => 'nullable|exists:units,id',
             'assignedRole' => 'nullable|string|max:255',
         ]);
+
+        $user = auth()->user();
+        if ($user && $user->isPengawasProject() && !$user->canAccessProject((int) $this->assignProjectId)) {
+            $err = 'Akses ditolak. Anda hanya dapat menugaskan pekerja pada proyek pengawasan Anda.';
+            session()->flash('error', $err);
+            $this->dispatch('notify', ['type' => 'error', 'title' => 'Akses Ditolak', 'message' => $err]);
+            return;
+        }
+
+        if ($this->assignUnitId) {
+            $unitBelongsToProject = \App\Models\Unit::where('id', $this->assignUnitId)
+                ->where('project_id', $this->assignProjectId)
+                ->exists();
+            if (!$unitBelongsToProject) {
+                $err = 'Unit yang dipilih tidak berada pada proyek yang dipilih.';
+                session()->flash('error', $err);
+                $this->dispatch('notify', ['type' => 'error', 'title' => 'Gagal!', 'message' => $err]);
+                return;
+            }
+        }
 
         $worker = Worker::findOrFail($this->assignWorkerId);
 
@@ -165,6 +228,16 @@ class Index extends Component
             return;
         }
 
+        $hasHistory = \App\Models\WorkerUnitPayroll::where('worker_id', $worker->id)->exists()
+            || \App\Models\WeeklyMaterialPurchase::where('worker_id', $worker->id)->exists();
+
+        if ($hasHistory) {
+            $err = "Pekerja {$worker->name} memiliki histori kontrak upah / belanja material. Ubah status menjadi Nonaktif agar jejak audit tetap utuh.";
+            session()->flash('error', $err);
+            $this->dispatch('notify', ['type' => 'error', 'title' => 'Tidak Dapat Dihapus', 'message' => $err]);
+            return;
+        }
+
         $workerName = $worker->name;
         $workerType = $worker->type;
         $worker->delete();
@@ -177,9 +250,21 @@ class Index extends Component
 
     public function render()
     {
+        $user = auth()->user();
+        $isPengawas = $user && $user->isPengawasProject();
+        $assignedProjectIds = $isPengawas ? $user->assignedProjectIds() : [];
+
         $query = Worker::query()
             ->with(['activeAssignments.project', 'activeAssignments.unit'])
             ->withCount(['assignments']);
+
+        if ($isPengawas) {
+            $query->where(function ($q) use ($assignedProjectIds) {
+                $q->whereHas('activeAssignments', function ($aq) use ($assignedProjectIds) {
+                    $aq->whereIn('project_id', $assignedProjectIds);
+                })->orWhereDoesntHave('activeAssignments');
+            });
+        }
 
         if (!empty($this->search)) {
             $query->where(function ($q) {
@@ -198,11 +283,37 @@ class Index extends Component
         }
 
         $workers = $query->orderBy('name')->paginate(10);
-        $projects = \App\Models\Project::orderBy('name')->get();
-        $availableUnits = $this->assignProjectId ? \App\Models\Unit::where('project_id', $this->assignProjectId)->orderBy('code')->get() : collect();
+
+        $workerStatsQuery = Worker::query();
+        if ($isPengawas) {
+            $workerStatsQuery->where(function ($q) use ($assignedProjectIds) {
+                $q->whereHas('activeAssignments', function ($aq) use ($assignedProjectIds) {
+                    $aq->whereIn('project_id', $assignedProjectIds);
+                })->orWhereDoesntHave('activeAssignments');
+            });
+        }
+        $workerStats = $workerStatsQuery
+            ->selectRaw("
+                SUM(CASE WHEN type IN ('mandor', 'kontraktor') THEN 1 ELSE 0 END) as mandor_kontraktor_count,
+                SUM(CASE WHEN type = 'tukang' THEN 1 ELSE 0 END) as tukang_count
+            ")
+            ->first();
+        $mandorKontraktorCount = (int) ($workerStats->mandor_kontraktor_count ?? 0);
+        $tukangCount = (int) ($workerStats->tukang_count ?? 0);
+
+        $projects = $this->showAssignModal
+            ? ($isPengawas
+                ? \App\Models\Project::whereIn('id', $assignedProjectIds)->orderBy('name')->get(['id', 'name'])
+                : \App\Models\Project::orderBy('name')->get(['id', 'name']))
+            : collect();
+        $availableUnits = ($this->showAssignModal && $this->assignProjectId && (!$isPengawas || $user->canAccessProject((int) $this->assignProjectId)))
+            ? \App\Models\Unit::where('project_id', $this->assignProjectId)->orderBy('code')->get(['id', 'code', 'project_id'])
+            : collect();
 
         return view('livewire.workers.index', [
             'workers' => $workers,
+            'mandorKontraktorCount' => $mandorKontraktorCount,
+            'tukangCount' => $tukangCount,
             'projects' => $projects,
             'availableUnits' => $availableUnits,
             'showModal' => $this->showModal,

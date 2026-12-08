@@ -105,17 +105,19 @@
                                         Edit Data Biaya
                                     </x-dropdown-item>
                                 </div>
-                                <div class="py-1">
-                                    <x-dropdown-item icon="delete" variant="danger" @click="confirmModalAction({
-                                        title: 'Hapus Biaya Lapangan',
-                                        message: 'Yakin ingin menghapus catatan biaya ini beserta transaksi arus kas terkait?',
-                                        confirmText: 'Hapus Biaya',
-                                        btnClass: 'px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5',
-                                        onConfirm: () => $wire.deleteExpense('{{ $item['type'] }}', {{ $item['id'] }})
-                                    })">
-                                        Hapus Biaya
-                                    </x-dropdown-item>
-                                </div>
+                                @if(auth()->user()->isSuperAdmin() || auth()->user()->isPengawasProject())
+                                    <div class="py-1">
+                                        <x-dropdown-item icon="delete" variant="danger" @click="confirmModalAction({
+                                            title: 'Hapus Biaya Lapangan',
+                                            message: 'Yakin ingin menghapus catatan biaya ini beserta transaksi arus kas terkait?',
+                                            confirmText: 'Hapus Biaya',
+                                            btnClass: 'px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5',
+                                            onConfirm: () => $wire.deleteExpense('{{ $item['type'] }}', {{ $item['id'] }})
+                                        })">
+                                            Hapus Biaya
+                                        </x-dropdown-item>
+                                    </div>
+                                @endif
                             </x-action-dropdown>
                         @endif
                     </div>
@@ -125,3 +127,7 @@
             <x-table-empty colspan="8" title="Belum Ada Catatan Pengeluaran Lapangan" message="Data upah tukang & belanja material proyek akan dicantumkan di sini." />
         @endforelse
     </x-table>
+
+    @if($expenses instanceof \Illuminate\Pagination\LengthAwarePaginator && $expenses->hasPages())
+        <div class="mt-2">{{ $expenses->links() }}</div>
+    @endif

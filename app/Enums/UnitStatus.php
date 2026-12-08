@@ -9,7 +9,11 @@ enum UnitStatus: string
     case DISETUJUI = 'disetujui';
     case TERJUAL = 'terjual';
     case CONVERTED = 'converted';
+    case LUNAS = 'lunas';
     case MENUNGGU_PERSETUJUAN = 'menunggu_persetujuan';
+    case DITOLAK = 'ditolak';
+    case DRAFT = 'draft';
+    case BATAL = 'batal';
 
     /**
      * Determine if a status represents a sold / booked / non-available unit.
@@ -22,6 +26,7 @@ enum UnitStatus: string
             self::DISETUJUI->value,
             self::TERJUAL->value,
             self::CONVERTED->value,
+            self::LUNAS->value,
             'booking',
             'dibooking',
         ], true);
@@ -61,6 +66,10 @@ enum UnitStatus: string
             self::DISETUJUI->value => 'Disetujui',
             self::TERJUAL->value => 'Terjual',
             self::CONVERTED->value => 'Konversi Cash',
+            self::LUNAS->value => 'Lunas',
+            self::DITOLAK->value => 'Proposal Ditolak',
+            self::DRAFT->value => 'Draft',
+            self::BATAL->value => 'Batal',
             default => ucfirst($status ?? 'Unknown'),
         };
     }
@@ -77,6 +86,10 @@ enum UnitStatus: string
             self::DISETUJUI->value => 'status-disetujui',
             self::TERJUAL->value => 'status-terjual',
             self::CONVERTED->value => 'status-converted',
+            self::LUNAS->value => 'status-terjual',
+            self::DITOLAK->value => 'status-ditolak',
+            self::DRAFT->value => 'status-default',
+            self::BATAL->value => 'status-ditolak',
             default => 'status-default',
         };
     }

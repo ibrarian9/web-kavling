@@ -13,10 +13,14 @@ class ConvertInstallmentToCashAction
     public function execute(int $installmentId, array $data): UnitInstallment
     {
         return DB::transaction(function () use ($installmentId, $data) {
-            $inst = UnitInstallment::with('unit')->findOrFail($installmentId);
+            $inst = UnitInstallment::with('unit')->lockForUpdate()->findOrFail($installmentId);
+
+            if ($inst->status === 'konversi_cash') {
+                return $inst;
+            }
 
             if (($data['cash_payment_amount'] ?? 0) > 0) {
-                InstallmentPayment::create([
+                $payment = InstallmentPayment::create([
                     'unit_installment_id' => $inst->id,
                     'payment_date' => $data['cash_payment_date'],
                     'amount_paid' => $data['cash_payment_amount'],
@@ -27,18 +31,23 @@ class ConvertInstallmentToCashAction
 
                 CashflowTransaction::create([
                     'project_id' => $inst->unit->project_id ?? null,
+                    'unit_id' => $inst->unit_id,
                     'type' => 'masuk',
                     'category' => 'pembayaran_cicilan_pembeli',
                     'amount' => $data['cash_payment_amount'],
                     'transaction_date' => $data['cash_payment_date'],
                     'description' => 'Pelunasan Cash (Pembatalan Skema Cicilan) Unit ' . ($inst->unit->code ?? '') . ' (' . ($data['cash_payment_method'] ?? 'Transfer Bank') . ')',
-                    'reference_type' => UnitInstallment::class,
-                    'reference_id' => $inst->id,
+                    'reference_type' => InstallmentPayment::class,
+                    'reference_id' => $payment->id,
                     'created_by' => auth()->id(),
                 ]);
             }
 
             $inst->update(['status' => 'konversi_cash']);
+
+            if ($inst->unit) {
+                $inst->unit->update(['status' => \App\Enums\UnitStatus::LUNAS->value]);
+            }
 
             $unitCode = $inst->unit->code ?? '-';
             ActivityLogger::log(

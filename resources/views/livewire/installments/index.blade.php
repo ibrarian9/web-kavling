@@ -59,7 +59,7 @@
                 </svg>
                 <span>Cicilan & Piutang Pembeli</span>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $activeTab === 'unit_installments' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
-                    {{ $installments->total() }}
+                    {{ $totalInstallmentsCount ?? $installments->total() }}
                 </span>
             </button>
 

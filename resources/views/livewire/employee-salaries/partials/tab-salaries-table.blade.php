@@ -67,4 +67,10 @@
             <x-table-empty colspan="8" title="Belum Ada Standar Gaji Karyawan Yang Ditetapkan" message="Klik tombol 'Tetapkan Gaji Karyawan' di atas untuk mendaftarkan komponen gaji staf atau pekerja." />
         @endforelse
     </x-table>
+
+    @if($salaries->hasPages())
+        <div class="pt-2">
+            {{ $salaries->links() }}
+        </div>
+    @endif
 </div>

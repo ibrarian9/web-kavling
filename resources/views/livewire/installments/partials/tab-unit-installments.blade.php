@@ -55,11 +55,11 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </div>
             </div>
-            <p class="text-lg sm:text-xl xl:text-2xl font-extrabold text-amber-700 font-mono tracking-tight truncate mt-2" title="@if(auth()->user()->canViewSalesPrices()) Rp {{ number_format(\App\Models\UnitInstallment::all()->sum(fn($i) => $i->remaining_balance), 0, ',', '.') }} @else {{ \App\Models\UnitInstallment::where('status', 'berjalan')->count() }} Aktif @endif">
+            <p class="text-lg sm:text-xl xl:text-2xl font-extrabold text-amber-700 font-mono tracking-tight truncate mt-2" title="@if(auth()->user()->canViewSalesPrices()) Rp {{ number_format($totalOutstandingAmount, 0, ',', '.') }} @else {{ $activeInstallmentsCount }} Aktif @endif">
                 @if(auth()->user()->canViewSalesPrices())
-                    Rp {{ number_format(\App\Models\UnitInstallment::all()->sum(fn($i) => $i->remaining_balance), 0, ',', '.') }}
+                    Rp {{ number_format($totalOutstandingAmount, 0, ',', '.') }}
                 @else
-                    {{ \App\Models\UnitInstallment::where('status', 'berjalan')->count() }} Aktif
+                    {{ $activeInstallmentsCount }} Aktif
                 @endif
             </p>
             <p class="text-[11px] text-slate-400 mt-1 truncate">Sisa tagihan belum lunas</p>
@@ -106,6 +106,7 @@
                     <option value="berjalan">Berjalan (Aktif)</option>
                     <option value="lunas">Lunas</option>
                     <option value="konversi_cash">Konversi Cash</option>
+                    <option value="dibatalkan">Dibatalkan / Refund</option>
                 </select>
             </div>
 
@@ -126,7 +127,10 @@
                 $paidThisMonth = $inst->payments->contains(function ($p) use ($currentMonth, $currentYear) {
                     return $p->payment_date && $p->payment_date->month == $currentMonth && $p->payment_date->year == $currentYear;
                 });
-                $buyerName = $inst->officialDocument->buyer_name ?? ($inst->unit->activeBooking->buyer_name ?? ($inst->unit->bookings->first()->buyer_name ?? 'Pembeli Kavling'));
+                $buyerName = $inst->officialDocument->buyer_name
+                    ?? ($inst->unit->activeBooking->buyer_name
+                    ?? ($inst->unit->bookings->whereIn('status', ['active', 'converted'])->sortByDesc('id')->first()->buyer_name
+                    ?? ($inst->unit->bookings->sortByDesc('id')->first()->buyer_name ?? 'Pembeli Kavling')));
             @endphp
             <tr class="hover:bg-slate-50/80 transition duration-150">
                 <td data-label="Unit & Proyek" class="p-3.5">
@@ -191,6 +195,8 @@
                         <x-status-badge status="lunas" label="LUNAS" />
                     @elseif($inst->status === 'konversi_cash')
                         <x-status-badge status="lunas" label="CASH" />
+                    @elseif($inst->status === 'dibatalkan')
+                        <x-status-badge status="ditolak" label="DIBATALKAN" />
                     @else
                         <x-status-badge status="berjalan" label="BERJALAN" />
                     @endif

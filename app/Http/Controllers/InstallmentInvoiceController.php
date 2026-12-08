@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\InstallmentPayment;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
+use App\Support\VerificationToken;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
+use Illuminate\Http\Request;
 
 class InstallmentInvoiceController extends Controller
 {
@@ -104,7 +106,10 @@ class InstallmentInvoiceController extends Controller
         $remainingBalance = $installment->remaining_balance;
         $progressPercentage = $installment->progress_percentage;
 
-        $verifyUrl = route('verify.installment-statement', $installment->id);
+        $verifyUrl = route('verify.installment-statement', [
+            'id' => $installment->id,
+            't' => VerificationToken::make('installment-statement', $installment->id),
+        ]);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
         $terbilangTotalPaid = ucfirst(trim($this->terbilang((int)$totalPaid) . ' Rupiah'));
         $terbilangRemaining = ucfirst(trim($this->terbilang((int)$remainingBalance) . ' Rupiah'));
@@ -146,8 +151,10 @@ class InstallmentInvoiceController extends Controller
     /**
      * Public Guest Verification Page for Installment Statement PDF (Tanpa Login)
      */
-    public function verifyStatement(int $id)
+    public function verifyStatement(Request $request, int $id)
     {
+        VerificationToken::verifyOrAbort($request, 'installment-statement', $id);
+
         $installment = \App\Models\UnitInstallment::with([
             'unit.project',
             'unit.activeBooking',
@@ -206,18 +213,7 @@ class InstallmentInvoiceController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-            // Fallback to local SVG
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     private function terbilang($number)

@@ -75,12 +75,20 @@ test('authenticated user can stream unit expenses summary pdf and material purch
     $responseMaterial->assertStatus(200);
     $responseMaterial->assertHeader('content-type', 'application/pdf');
 
-    // 3. Test Guest Verification pages
-    $responseVerifyExpenses = $this->get(route('verify.unit-expenses', $unit->id));
+    // 3. Test Guest Verification pages (unsigned rejected, signed passes)
+    $this->get(route('verify.unit-expenses', $unit->id))->assertStatus(404);
+    $responseVerifyExpenses = $this->get(route('verify.unit-expenses', [
+        'id' => $unit->id,
+        't' => \App\Support\VerificationToken::make('unit-expenses', $unit->id),
+    ]));
     $responseVerifyExpenses->assertStatus(200);
     $responseVerifyExpenses->assertSee('UNIT-PDF-01');
 
-    $responseVerifyMaterial = $this->get(route('verify.material-purchase', $material->id));
+    $this->get(route('verify.material-purchase', $material->id))->assertStatus(404);
+    $responseVerifyMaterial = $this->get(route('verify.material-purchase', [
+        'id' => $material->id,
+        't' => \App\Support\VerificationToken::make('material-purchase', $material->id),
+    ]));
     $responseVerifyMaterial->assertStatus(200);
     $responseVerifyMaterial->assertSee('Semen Gresik 50 Sak');
 });

@@ -4,19 +4,30 @@ namespace App\Http\Controllers;
 
 use App\Models\WorkerUnitPayroll;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
+use App\Support\VerificationToken;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
+use Illuminate\Http\Request;
 
 class WorkerSpkController extends Controller
 {
     public function streamSpk(int $id)
     {
+        $user = auth()->user();
+        if (!$user || !$user->canViewWorkerWages()) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki hak akses mencetak SPK borongan pekerja.');
+        }
+
         $payroll = WorkerUnitPayroll::with([
             'worker',
             'project',
             'unit',
             'creator'
         ])->findOrFail($id);
+
+        if ($user->isPengawasProject() && !$user->canAccessProject($payroll->project_id)) {
+            abort(403, 'Akses ditolak. SPK pekerja ini bukan bagian dari proyek pengawasan Anda.');
+        }
 
         $worker = $payroll->worker;
         $project = $payroll->project;
@@ -25,7 +36,10 @@ class WorkerSpkController extends Controller
 
         $spkNumber = $payroll->effective_spk_number;
 
-        $verifyUrl = route('verify.worker-spk', $payroll->id);
+        $verifyUrl = route('verify.worker-spk', [
+            'id' => $payroll->id,
+            't' => VerificationToken::make('worker-spk', $payroll->id),
+        ]);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
 
         $terbilang = $this->terbilang((int)$payroll->agreed_salary) . ' Rupiah';
@@ -59,8 +73,10 @@ class WorkerSpkController extends Controller
         return $pdf->stream($fileName);
     }
 
-    public function verify(int $id)
+    public function verify(Request $request, int $id)
     {
+        VerificationToken::verifyOrAbort($request, 'worker-spk', $id);
+
         $payroll = WorkerUnitPayroll::with([
             'worker',
             'project',
@@ -82,17 +98,7 @@ class WorkerSpkController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     private function terbilang($number)

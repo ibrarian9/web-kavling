@@ -13,7 +13,8 @@
 
 @php
     $wireModel = $model ?: $attributes->wire('model')->value();
-    $wireModelClean = $wireModel ? str_replace(['.live', '.defer', '.blur'], '', $wireModel) : '';
+    $isLive = $wireModel ? str_contains((string) $wireModel, '.live') : false;
+    $wireModelClean = $wireModel ? str_replace(['.live', '.defer', '.blur'], '', (string) $wireModel) : '';
     $errorKey = $error ?? ($wireModelClean ?: null);
     
     $badgeClasses = match($badgeColor) {
@@ -30,6 +31,7 @@
     class="{{ $containerClass }}"
     x-data="{
         displayVal: '',
+        debounceTimer: null,
         parseValue(raw) {
             if (raw === null || raw === undefined || raw === '') return null;
             let str = String(raw).trim();
@@ -69,13 +71,25 @@
                 this.displayVal = this.format(@js($value));
             @endif
         },
+        destroy() {
+            if (this.debounceTimer) {
+                clearTimeout(this.debounceTimer);
+                this.debounceTimer = null;
+            }
+        },
         onInput(e) {
             let input = e.target.value;
             let digits = input.replace(/[^0-9]/g, '');
             let val = digits ? parseInt(digits, 10) : 0;
             this.displayVal = digits ? val.toLocaleString('id-ID') : '';
             @if($wireModelClean)
-                $wire.set('{{ $wireModelClean }}', val);
+                $wire.set('{{ $wireModelClean }}', val, false);
+                @if($isLive)
+                    if (this.debounceTimer) clearTimeout(this.debounceTimer);
+                    this.debounceTimer = setTimeout(() => {
+                        $wire.set('{{ $wireModelClean }}', val, true);
+                    }, 350);
+                @endif
             @endif
         }
     }"

@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Booking;
 use App\Models\Project;
-use App\Models\ProjectPayment;
 use App\Models\Unit;
+use App\Support\QrCodeHelper;
+use App\Support\VerificationToken;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
+use Illuminate\Http\Request;
 
 class ProjectReportController extends Controller
 {
@@ -16,6 +16,11 @@ class ProjectReportController extends Controller
      */
     public function exportLandPaymentsPdf(int $projectId)
     {
+        $user = auth()->user();
+        if (!$user || (!$user->isSuperAdmin() && !$user->isFinance())) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki hak akses laporan pembayaran lahan proyek.');
+        }
+
         $project = Project::with(['creator', 'payments.creator'])->findOrFail($projectId);
         $payments = $project->payments()->with('creator')->latest('payment_date')->latest('id')->get();
 
@@ -23,7 +28,10 @@ class ProjectReportController extends Controller
             return redirect()->route('projects.show', $project->id)->with('error', 'Belum ada data pembayaran lahan untuk proyek ini untuk digenerate PDF.');
         }
 
-        $verifyUrl = route('verify.project-land-payments', $project->id);
+        $verifyUrl = route('verify.project-land-payments', [
+            'id' => $project->id,
+            't' => VerificationToken::make('project-land-payments', $project->id),
+        ]);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
 
         $totalPaid = $payments->sum('amount_paid');
@@ -55,6 +63,11 @@ class ProjectReportController extends Controller
      */
     public function exportSalesProfitPdf(int $projectId)
     {
+        $user = auth()->user();
+        if (!$user || (!$user->isSuperAdmin() && !$user->isFinance())) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki hak akses laporan penjualan dan profit proyek.');
+        }
+
         $project = Project::findOrFail($projectId);
         $allUnits = Unit::with([
             'proposals',
@@ -95,7 +108,7 @@ class ProjectReportController extends Controller
                 $sellingPrice = (float)$prop->proposed_price;
             }
 
-            $booking = Booking::where('unit_id', $unit->id)->latest()->first();
+            $booking = $unit->activeBooking ?? $unit->bookings->whereIn('status', ['active', 'converted'])->sortByDesc('id')->first();
             if ($booking) {
                 if ($buyerName === '-') {
                     $buyerName = $booking->buyer_name;
@@ -110,6 +123,11 @@ class ProjectReportController extends Controller
 
             if ($unit->officialDocument && $buyerName === '-') {
                 $buyerName = $unit->officialDocument->buyer_name;
+            }
+
+            if (!$isSold) {
+                $buyerName = '-';
+                $paidAmount = 0;
             }
 
             $remainingAmount = max(0, $sellingPrice - $paidAmount);
@@ -139,7 +157,10 @@ class ProjectReportController extends Controller
             ];
         }
 
-        $verifyUrl = route('verify.project-sales-profit', $project->id);
+        $verifyUrl = route('verify.project-sales-profit', [
+            'id' => $project->id,
+            't' => VerificationToken::make('project-sales-profit', $project->id),
+        ]);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
 
         $pdf = Pdf::setOption([
@@ -167,8 +188,10 @@ class ProjectReportController extends Controller
         return $pdf->stream($fileName);
     }
 
-    public function verifyLandPayments(int $projectId)
+    public function verifyLandPayments(Request $request, int $projectId)
     {
+        VerificationToken::verifyOrAbort($request, 'project-land-payments', $projectId);
+
         $project = Project::with(['payments.creator'])->findOrFail($projectId);
         $payments = $project->payments;
 
@@ -179,8 +202,10 @@ class ProjectReportController extends Controller
         ]);
     }
 
-    public function verifySalesProfit(int $projectId)
+    public function verifySalesProfit(Request $request, int $projectId)
     {
+        VerificationToken::verifyOrAbort($request, 'project-sales-profit', $projectId);
+
         $project = Project::with('units')->findOrFail($projectId);
 
         return view('projects.verify_sales_profit_public', [
@@ -192,16 +217,6 @@ class ProjectReportController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 }

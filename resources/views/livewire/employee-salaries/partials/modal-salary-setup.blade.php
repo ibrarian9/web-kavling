@@ -64,25 +64,25 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Gaji Pokok (Rp) *</label>
-                        <x-currency-input model="basic_salary" class="input-clean w-full font-bold font-mono text-emerald-800" />
+                        <x-currency-input model="basic_salary.live" class="input-clean w-full font-bold font-mono text-emerald-800" />
                         @error('basic_salary') <span class="text-rose-500 text-[10px] mt-1 block font-bold">{{ $message }}</span> @enderror
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Tunjangan Jabatan/Operasional (Rp)</label>
-                        <x-currency-input model="allowance" class="input-clean w-full font-bold font-mono text-emerald-700" />
+                        <x-currency-input model="allowance.live" class="input-clean w-full font-bold font-mono text-emerald-700" />
                     </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Bonus / Insentif (Rp)</label>
-                        <x-currency-input model="bonus" class="input-clean w-full font-bold font-mono text-blue-700" />
+                        <x-currency-input model="bonus.live" class="input-clean w-full font-bold font-mono text-blue-700" />
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Potongan BPJS/Kasbon (Rp)</label>
-                        <x-currency-input model="deductions" class="input-clean w-full font-bold font-mono text-rose-600" />
+                        <x-currency-input model="deductions.live" class="input-clean w-full font-bold font-mono text-rose-600" />
                     </div>
                 </div>
 

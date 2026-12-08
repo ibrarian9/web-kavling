@@ -12,9 +12,24 @@ class EmployeeSalarySlipController extends Controller
 {
     public function streamPdf(string $uuid)
     {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Silakan login terlebih dahulu.');
+        }
+
         $payment = EmployeePayrollPayment::with(['employeeSalary.user', 'employeeSalary.worker', 'creator'])
             ->where('uuid', $uuid)
             ->firstOrFail();
+
+        $salary = $payment->employeeSalary;
+        $isOwner = $salary && (
+            ($salary->user_id && (int) $salary->user_id === (int) $user->id)
+            || (!$salary->user_id && strcasecmp(trim((string) $salary->employee_name), trim((string) $user->name)) === 0)
+        );
+
+        if (!$user->isSuperAdmin() && !$user->isFinance() && !$isOwner) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki hak akses mengunduh slip gaji karyawan ini.');
+        }
 
         $verifyUrl = route('verify.employee-salary', $payment->uuid);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);

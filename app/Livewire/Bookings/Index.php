@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use App\Livewire\Traits\WithFileUploadValidation;
 use App\Traits\WithDatePeriodFilter;
@@ -186,9 +187,6 @@ class Index extends Component
                 return;
             }
 
-            $booking = Booking::findOrFail($this->editingBookingId);
-            $oldUnitId = $booking->unit_id;
-
             $validated = $this->validate();
             $validated['dp_amount'] = (float)($this->dp_amount ?: 0);
 
@@ -197,34 +195,41 @@ class Index extends Component
             }
             unset($validated['receipt_photo']);
 
-            $booking->update($validated);
+            $booking = DB::transaction(function () use ($validated) {
+                $booking = Booking::lockForUpdate()->findOrFail($this->editingBookingId);
+                $oldUnitId = $booking->unit_id;
 
-            if ($oldUnitId && $oldUnitId != $this->unit_id) {
-                $oldUnit = Unit::find($oldUnitId);
-                if ($oldUnit && $oldUnit->status === 'booked') {
-                    $oldUnit->update(['status' => 'tersedia']);
+                $booking->update($validated);
+
+                if ($oldUnitId && $oldUnitId != $this->unit_id) {
+                    $oldUnit = Unit::lockForUpdate()->find($oldUnitId);
+                    if ($oldUnit && $oldUnit->status === 'booked') {
+                        $oldUnit->update(['status' => 'tersedia']);
+                    }
                 }
-            }
 
-            if ($this->unit_id && $oldUnitId != $this->unit_id) {
-                $newUnit = Unit::find($this->unit_id);
-                if ($newUnit && in_array($newUnit->status, ['tersedia', 'disetujui'])) {
-                    $newUnit->update(['status' => 'booked']);
+                if ($this->unit_id && $oldUnitId != $this->unit_id) {
+                    $newUnit = Unit::lockForUpdate()->find($this->unit_id);
+                    if ($newUnit && in_array($newUnit->status, ['tersedia', 'disetujui'])) {
+                        $newUnit->update(['status' => 'booked']);
+                    }
                 }
-            }
 
-            $cashflow = CashflowTransaction::where('reference_type', Booking::class)
-                ->where('reference_id', $booking->id)
-                ->first();
-            if ($cashflow) {
-                $cashflow->update([
-                    'project_id' => $booking->project_id,
-                    'amount' => $booking->booking_amount,
-                    'transaction_date' => $booking->booking_date,
-                    'description' => "Kas Masuk Tanda Jadi / Booking Fee dari {$booking->buyer_name}" . ($booking->unit_id ? " (Unit Kode ID {$booking->unit_id})" : ""),
-                    'receipt_photo_path' => $booking->receipt_photo_path ?? $cashflow->receipt_photo_path,
-                ]);
-            }
+                $cashflow = CashflowTransaction::where('reference_type', Booking::class)
+                    ->where('reference_id', $booking->id)
+                    ->first();
+                if ($cashflow) {
+                    $cashflow->update([
+                        'project_id' => $booking->project_id,
+                        'amount' => $booking->booking_amount,
+                        'transaction_date' => $booking->booking_date,
+                        'description' => "Kas Masuk Tanda Jadi / Booking Fee dari {$booking->buyer_name}" . ($booking->unit_id ? " (Unit Kode ID {$booking->unit_id})" : ""),
+                        'receipt_photo_path' => $booking->receipt_photo_path ?? $cashflow->receipt_photo_path,
+                    ]);
+                }
+
+                return $booking;
+            });
 
             ActivityLogger::log('BOOKING_UPDATED', "Data booking atas nama {$booking->buyer_name} (ID #{$booking->id}) telah diperbarui oleh Founder.");
 
@@ -256,28 +261,30 @@ class Index extends Component
         }
         unset($bookingData['receipt_photo']);
 
-        $booking = Booking::create($bookingData);
+        DB::transaction(function () use ($bookingData) {
+            $booking = Booking::create($bookingData);
 
-        if ($this->booking_amount > 0) {
-            CashflowTransaction::create([
-                'project_id' => $this->project_id,
-                'type' => 'masuk',
-                'category' => 'penjualan_unit',
-                'amount' => $this->booking_amount,
-                'transaction_date' => $this->booking_date,
-                'description' => "Kas Masuk Tanda Jadi / Booking Fee dari {$this->buyer_name}" . ($this->unit_id ? " (Unit Kode ID {$this->unit_id})" : ""),
-                'reference_type' => Booking::class,
-                'reference_id' => $booking->id,
-                'created_by' => Auth::id(),
-            ]);
-        }
-
-        if ($this->unit_id) {
-            $unit = Unit::find($this->unit_id);
-            if ($unit && in_array($unit->status, ['tersedia', 'disetujui'])) {
-                $unit->update(['status' => 'booked']);
+            if ($this->booking_amount > 0) {
+                CashflowTransaction::create([
+                    'project_id' => $this->project_id,
+                    'type' => 'masuk',
+                    'category' => 'penjualan_unit',
+                    'amount' => $this->booking_amount,
+                    'transaction_date' => $this->booking_date,
+                    'description' => "Kas Masuk Tanda Jadi / Booking Fee dari {$this->buyer_name}" . ($this->unit_id ? " (Unit Kode ID {$this->unit_id})" : ""),
+                    'reference_type' => Booking::class,
+                    'reference_id' => $booking->id,
+                    'created_by' => Auth::id(),
+                ]);
             }
-        }
+
+            if ($this->unit_id) {
+                $unit = Unit::lockForUpdate()->find($this->unit_id);
+                if ($unit && in_array($unit->status, ['tersedia', 'disetujui'])) {
+                    $unit->update(['status' => 'booked']);
+                }
+            }
+        });
 
         ActivityLogger::log('BOOKING_CREATED', "Booking fee baru atas nama {$this->buyer_name} tercatat sebesar Rp " . number_format($this->booking_amount, 0, ',', '.'));
 
@@ -295,22 +302,27 @@ class Index extends Component
             return;
         }
 
-        $booking = Booking::with('unit')->findOrFail((int) $id);
-        $buyerName = $booking->buyer_name;
+        [$buyerName, $receiptPath] = DB::transaction(function () use ($id) {
+            $booking = Booking::with('unit')->lockForUpdate()->findOrFail((int) $id);
+            $buyerName = $booking->buyer_name;
+            $receiptPath = $booking->receipt_photo_path;
 
-        if ($booking->unit && \App\Enums\UnitStatus::isBooked($booking->unit->status)) {
-            $booking->unit->update(['status' => \App\Enums\UnitStatus::TERSEDIA->value]);
+            if ($booking->unit && \App\Enums\UnitStatus::isBooked($booking->unit->status)) {
+                $booking->unit->update(['status' => \App\Enums\UnitStatus::TERSEDIA->value]);
+            }
+
+            CashflowTransaction::where('reference_type', Booking::class)
+                ->where('reference_id', $booking->id)
+                ->delete();
+
+            $booking->delete();
+
+            return [$buyerName, $receiptPath];
+        });
+
+        if ($receiptPath) {
+            Storage::disk('public')->delete($receiptPath);
         }
-
-        CashflowTransaction::where('reference_type', Booking::class)
-            ->where('reference_id', $booking->id)
-            ->delete();
-
-        if ($booking->receipt_photo_path) {
-            Storage::disk('public')->delete($booking->receipt_photo_path);
-        }
-
-        $booking->delete();
 
         ActivityLogger::log('BOOKING_DELETED', "Data booking atas nama {$buyerName} (ID #{$id}) telah dihapus oleh " . $user->name);
 
@@ -331,34 +343,49 @@ class Index extends Component
             return;
         }
 
-        $booking = Booking::with('unit')->findOrFail($bookingId);
+        $result = \Illuminate\Support\Facades\DB::transaction(function () use ($bookingId, $user) {
+            $booking = Booking::with('unit')->lockForUpdate()->findOrFail($bookingId);
 
-        $totalDp = (float)($booking->dp_amount > 0 ? $booking->dp_amount : $booking->booking_amount);
+            if ($booking->status !== 'active') {
+                return ['already_processed' => true, 'booking' => $booking];
+            }
 
-        // 1. Record incoming Cashflow transaction
-        CashflowTransaction::create([
-            'project_id' => $booking->project_id,
-            'type' => 'masuk',
-            'category' => 'pembayaran_cicilan_pembeli',
-            'amount' => $totalDp,
-            'transaction_date' => now()->toDateString(),
-            'description' => "Persetujuan DP Pembeli di Sistem: {$booking->buyer_name}" . ($booking->unit ? " (Unit {$booking->unit->code})" : ""),
-            'reference_type' => Booking::class,
-            'reference_id' => $booking->id,
-            'created_by' => Auth::id(),
-        ]);
+            $totalDp = (float) ($booking->dp_amount > 0 ? $booking->dp_amount : $booking->booking_amount);
 
-        // 2. Update booking and unit statuses
-        $booking->update([
-            'status' => 'converted',
-            'dp_amount' => $totalDp,
-            'notes' => ($booking->notes ? $booking->notes . ' | ' : '') . 'DP disetujui oleh ' . Auth::user()->name . ' pada ' . now()->format('d/m/Y H:i'),
-        ]);
+            // 1. Record incoming Cashflow transaction
+            CashflowTransaction::create([
+                'project_id' => $booking->project_id,
+                'type' => 'masuk',
+                'category' => 'pembayaran_cicilan_pembeli',
+                'amount' => $totalDp,
+                'transaction_date' => now()->toDateString(),
+                'description' => "Persetujuan DP Pembeli di Sistem: {$booking->buyer_name}" . ($booking->unit ? " (Unit {$booking->unit->code})" : ""),
+                'reference_type' => Booking::class,
+                'reference_id' => $booking->id,
+                'created_by' => $user->id,
+            ]);
 
-        if ($booking->unit) {
-            $booking->unit->update(['status' => 'booked']);
+            // 2. Update booking and unit statuses
+            $booking->update([
+                'status' => 'converted',
+                'dp_amount' => $totalDp,
+                'notes' => ($booking->notes ? $booking->notes . ' | ' : '') . 'DP disetujui oleh ' . $user->name . ' pada ' . now()->format('d/m/Y H:i'),
+            ]);
+
+            if ($booking->unit) {
+                $booking->unit->update(['status' => 'booked']);
+            }
+
+            return ['already_processed' => false, 'booking' => $booking, 'totalDp' => $totalDp];
+        });
+
+        if ($result['already_processed']) {
+            session()->flash('error', 'Booking ini sudah diproses sebelumnya dan tidak dapat disetujui ulang.');
+            return;
         }
 
+        $booking = $result['booking'];
+        $totalDp = $result['totalDp'];
         session()->flash('success', 'DP Booking atas nama ' . $booking->buyer_name . ' berhasil disetujui di sistem dan dicatat ke Arus Kas Masuk (Rp ' . number_format($totalDp, 0, ',', '.') . ')!');
     }
 
@@ -372,23 +399,35 @@ class Index extends Component
             return;
         }
 
-        $booking = Booking::with('unit')->findOrFail($bookingId);
+        $buyerName = DB::transaction(function () use ($bookingId, $user) {
+            $booking = Booking::with('unit')->lockForUpdate()->findOrFail($bookingId);
 
-        // 1. Update booking status to cancelled
-        $booking->update([
-            'status' => 'cancelled',
-            'notes' => ($booking->notes ? $booking->notes . ' | ' : '') . 'Booking ditolak oleh ' . $user->name . ' pada ' . now()->format('d/m/Y H:i'),
-        ]);
+            // 1. Update booking status to cancelled
+            $booking->update([
+                'status' => 'cancelled',
+                'notes' => ($booking->notes ? $booking->notes . ' | ' : '') . 'Booking ditolak oleh ' . $user->name . ' pada ' . now()->format('d/m/Y H:i'),
+            ]);
 
-        // 2. Revert unit status back to tersedia
-        $targetUnitId = $booking->unit_id ?: ($booking->unit->id ?? null);
-        if ($targetUnitId) {
-            Unit::where('id', $targetUnitId)->update(['status' => 'tersedia']);
-        }
+            // 2. Revert unit status back to tersedia
+            $targetUnitId = $booking->unit_id ?: ($booking->unit->id ?? null);
+            if ($targetUnitId) {
+                \App\Models\UnitInstallment::where('unit_id', $targetUnitId)
+                    ->where('status', '!=', 'dibatalkan')
+                    ->update(['status' => 'dibatalkan']);
 
-        \App\Services\ActivityLogger::log('BOOKING_REJECTED', "Booking atas nama {$booking->buyer_name} ditolak oleh {$user->name} ({$user->role}). Status unit dikembalikan menjadi tersedia.");
+                \App\Models\PriceProposal::where('unit_id', $targetUnitId)
+                    ->whereIn('status', ['menunggu', 'disetujui'])
+                    ->update(['status' => 'ditolak']);
 
-        $msg = 'Booking atas nama ' . $booking->buyer_name . ' berhasil ditolak dan status unit dikembalikan menjadi tersedia.';
+                Unit::where('id', $targetUnitId)->update(['status' => 'tersedia']);
+            }
+
+            return $booking->buyer_name;
+        });
+
+        \App\Services\ActivityLogger::log('BOOKING_REJECTED', "Booking atas nama {$buyerName} ditolak oleh {$user->name} ({$user->role}). Status unit dikembalikan menjadi tersedia.");
+
+        $msg = 'Booking atas nama ' . $buyerName . ' berhasil ditolak dan status unit dikembalikan menjadi tersedia.';
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'title' => 'Berhasil!', 'message' => $msg]);
     }
@@ -403,45 +442,62 @@ class Index extends Component
             return;
         }
 
-        $booking = Booking::with('unit')->findOrFail($bookingId);
+        $result = DB::transaction(function () use ($bookingId, $user) {
+            $booking = Booking::with('unit')->lockForUpdate()->findOrFail($bookingId);
 
-        if ($booking->status !== 'converted') {
+            if ($booking->status !== 'converted') {
+                return ['invalid_status' => true, 'buyer_name' => $booking->buyer_name];
+            }
+
+            $refundAmount = (float) ($booking->dp_amount > 0 ? $booking->dp_amount : $booking->booking_amount);
+
+            // 1. Record Outgoing Cashflow transaction (Refund)
+            if ($refundAmount > 0) {
+                CashflowTransaction::create([
+                    'project_id' => $booking->project_id,
+                    'type' => 'keluar',
+                    'category' => 'lainnya',
+                    'amount' => $refundAmount,
+                    'transaction_date' => now()->toDateString(),
+                    'description' => "Pengembalian / Refund DP Booking Pembeli: {$booking->buyer_name}" . ($booking->unit ? " (Unit {$booking->unit->code})" : ""),
+                    'reference_type' => Booking::class,
+                    'reference_id' => $booking->id,
+                    'created_by' => Auth::id(),
+                ]);
+            }
+
+            $targetUnitId = $booking->unit_id ?: ($booking->unit->id ?? null);
+
+            // 2. Update booking and unit statuses
+            $booking->update([
+                'status' => 'refunded',
+                'notes' => ($booking->notes ? $booking->notes . ' | ' : '') . 'DP dibatalkan/direfund oleh ' . $user->name . ' pada ' . now()->format('d/m/Y H:i'),
+            ]);
+
+            if ($targetUnitId) {
+                \App\Models\UnitInstallment::where('unit_id', $targetUnitId)
+                    ->where('status', '!=', 'dibatalkan')
+                    ->update(['status' => 'dibatalkan']);
+
+                \App\Models\PriceProposal::where('unit_id', $targetUnitId)
+                    ->whereIn('status', ['menunggu', 'disetujui'])
+                    ->update(['status' => 'ditolak']);
+
+                Unit::where('id', $targetUnitId)->update(['status' => 'tersedia']);
+            }
+
+            return ['invalid_status' => false, 'buyer_name' => $booking->buyer_name];
+        });
+
+        if ($result['invalid_status']) {
             session()->flash('error', 'Hanya booking dengan status DP ACC yang dapat dibatalkan/direfund.');
             return;
         }
 
-        $refundAmount = (float)($booking->dp_amount > 0 ? $booking->dp_amount : $booking->booking_amount);
+        $buyerName = $result['buyer_name'];
+        \App\Services\ActivityLogger::log('BOOKING_REFUNDED', "DP Booking atas nama {$buyerName} dibatalkan/direfund oleh {$user->name} ({$user->role}). Pengeluaran kas refund dicatat dan unit kembali tersedia.");
 
-        // 1. Record Outgoing Cashflow transaction (Refund)
-        if ($refundAmount > 0) {
-            CashflowTransaction::create([
-                'project_id' => $booking->project_id,
-                'type' => 'keluar',
-                'category' => 'lainnya',
-                'amount' => $refundAmount,
-                'transaction_date' => now()->toDateString(),
-                'description' => "Pengembalian / Refund DP Booking Pembeli: {$booking->buyer_name}" . ($booking->unit ? " (Unit {$booking->unit->code})" : ""),
-                'reference_type' => Booking::class,
-                'reference_id' => $booking->id,
-                'created_by' => Auth::id(),
-            ]);
-        }
-
-        $targetUnitId = $booking->unit_id ?: ($booking->unit->id ?? null);
-
-        // 2. Update booking and unit statuses
-        $booking->update([
-            'status' => 'refunded',
-            'notes' => ($booking->notes ? $booking->notes . ' | ' : '') . 'DP dibatalkan/direfund oleh ' . $user->name . ' pada ' . now()->format('d/m/Y H:i'),
-        ]);
-
-        if ($targetUnitId) {
-            Unit::where('id', $targetUnitId)->update(['status' => 'tersedia']);
-        }
-
-        \App\Services\ActivityLogger::log('BOOKING_REFUNDED', "DP Booking atas nama {$booking->buyer_name} dibatalkan/direfund oleh {$user->name} ({$user->role}). Pengeluaran kas refund dicatat dan unit kembali tersedia.");
-
-        $msg = 'DP Booking atas nama ' . $booking->buyer_name . ' berhasil dibatalkan/direfund. Pengeluaran kas telah dicatat dan unit kembali tersedia.';
+        $msg = 'DP Booking atas nama ' . $buyerName . ' berhasil dibatalkan/direfund. Pengeluaran kas telah dicatat dan unit kembali tersedia.';
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'title' => 'Berhasil!', 'message' => $msg]);
     }
@@ -485,9 +541,11 @@ class Index extends Component
         $projects = Project::orderBy('name')->get();
         $units = $this->project_id ? Unit::where('project_id', $this->project_id)->orderBy('code')->get() : collect();
 
-        $activeBookings = Booking::whereIn('status', ['active', 'converted']);
-        $totalBookingDpAmount = (float)$activeBookings->sum('booking_amount') + (float)Booking::where('status', 'converted')->sum('dp_amount');
-        $totalBookingCount = (clone $activeBookings)->count();
+        $bookingStats = Booking::whereIn('status', ['active', 'converted'])
+            ->selectRaw("COUNT(*) as cnt, COALESCE(SUM(booking_amount), 0) + COALESCE(SUM(CASE WHEN status = 'converted' THEN dp_amount ELSE 0 END), 0) as total_amt")
+            ->first();
+        $totalBookingDpAmount = (float) ($bookingStats->total_amt ?? 0);
+        $totalBookingCount = (int) ($bookingStats->cnt ?? 0);
 
         return view('livewire.bookings.index', [
             'bookings' => $bookings,

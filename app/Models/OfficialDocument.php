@@ -6,6 +6,7 @@ use App\Services\LetterNumberService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class OfficialDocument extends Model
 {
@@ -59,14 +60,33 @@ class OfficialDocument extends Model
         return $this->belongsTo(User::class, 'issued_by');
     }
 
-    protected static ?User $cachedFounder = null;
+    public function unitRefund(): HasOne
+    {
+        return $this->hasOne(UnitRefund::class, 'official_document_id');
+    }
 
     protected static function getCachedFounder(): ?User
     {
-        if (static::$cachedFounder === null) {
-            static::$cachedFounder = User::where('role', 'founder')->first() ?: new User();
+        $request = app()->bound('request') ? app('request') : null;
+        if ($request && $request->attributes->has('_official_doc_founder')) {
+            $cached = $request->attributes->get('_official_doc_founder');
+            return $cached instanceof User && $cached->exists ? $cached : null;
         }
-        return static::$cachedFounder->exists ? static::$cachedFounder : null;
+
+        $founder = User::where('role', 'founder')->first();
+
+        if ($request) {
+            $request->attributes->set('_official_doc_founder', $founder ?? false);
+        }
+
+        return $founder;
+    }
+
+    public static function clearCachedFounder(): void
+    {
+        if (app()->bound('request') && ($request = app('request'))) {
+            $request->attributes->remove('_official_doc_founder');
+        }
     }
 
     public function getEffectiveBuyerNikAttribute(): string

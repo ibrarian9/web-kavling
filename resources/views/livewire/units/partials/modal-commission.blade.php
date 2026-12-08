@@ -20,7 +20,7 @@
 
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Persentase Komisi (%)</label>
-                    <input type="number" step="0.1" min="0" max="100" wire:model.live="unit_comm_percentage" placeholder="2.5" class="input-clean w-full text-xs font-bold text-purple-700">
+                    <input type="number" step="0.1" min="0" max="100" wire:model.live.debounce.350ms="unit_comm_percentage" placeholder="2.5" class="input-clean w-full text-xs font-bold text-purple-700">
                     @error('unit_comm_percentage') <span class="text-red-500 text-[11px] mt-0.5 block">{{ $message }}</span> @enderror
                 </div>
             </div>

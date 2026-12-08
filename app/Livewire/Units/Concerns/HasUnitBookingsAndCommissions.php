@@ -92,30 +92,63 @@ trait HasUnitBookingsAndCommissions
             'receipt_photo' => 'nullable|image|max:2048',
         ]);
 
-        $unit = Unit::findOrFail($this->unitId);
-
         $receiptPath = null;
         if ($this->receipt_photo) {
             $receiptPath = $this->receipt_photo->store('receipts/bookings', 'public');
         }
 
-        $booking = Booking::create([
-            'project_id' => $unit->project_id,
-            'unit_id' => $unit->id,
-            'buyer_name' => $this->buyer_name,
-            'buyer_phone' => $this->buyer_phone,
-            'booking_type' => 'unit',
-            'booking_amount' => $this->booking_amount,
-            'dp_amount' => 0,
-            'booking_date' => $this->booking_date,
-            'expiry_date' => $this->expiry_date ?: Carbon::parse($this->booking_date)->addDays(14)->toDateString(),
-            'status' => 'active',
-            'notes' => $this->booking_notes,
-            'receipt_photo_path' => $receiptPath,
-            'created_by' => Auth::id(),
-        ]);
+        $result = DB::transaction(function () use ($receiptPath) {
+            $unit = Unit::lockForUpdate()->findOrFail($this->unitId);
 
-        $unit->update(['status' => 'booked']);
+            if (in_array($unit->status, ['terjual', 'converted', 'lunas', 'infrastruktur'], true) || $unit->category === 'infrastruktur') {
+                return ['blocked' => true, 'unit' => $unit, 'booking' => null];
+            }
+
+            $booking = Booking::create([
+                'project_id' => $unit->project_id,
+                'unit_id' => $unit->id,
+                'buyer_name' => $this->buyer_name,
+                'buyer_phone' => $this->buyer_phone,
+                'booking_type' => 'unit',
+                'booking_amount' => $this->booking_amount,
+                'dp_amount' => 0,
+                'booking_date' => $this->booking_date,
+                'expiry_date' => $this->expiry_date ?: Carbon::parse($this->booking_date)->addDays(14)->toDateString(),
+                'status' => 'active',
+                'notes' => $this->booking_notes,
+                'receipt_photo_path' => $receiptPath,
+                'created_by' => Auth::id(),
+            ]);
+
+            if ((float) $this->booking_amount > 0) {
+                CashflowTransaction::create([
+                    'project_id' => $unit->project_id,
+                    'unit_id' => $unit->id,
+                    'type' => 'masuk',
+                    'category' => 'penjualan_unit',
+                    'amount' => $this->booking_amount,
+                    'transaction_date' => $this->booking_date,
+                    'description' => "Kas Masuk Tanda Jadi / Booking Fee dari {$this->buyer_name} (Unit {$unit->code})",
+                    'reference_type' => Booking::class,
+                    'reference_id' => $booking->id,
+                    'receipt_photo_path' => $receiptPath,
+                    'created_by' => Auth::id(),
+                ]);
+            }
+
+            $unit->update(['status' => 'booked']);
+
+            return ['blocked' => false, 'unit' => $unit, 'booking' => $booking];
+        });
+
+        if ($result['blocked']) {
+            session()->flash('error', 'Unit ini tidak dapat dibooking karena sudah berstatus terjual/lunas atau fasilitas umum.');
+            $this->showBookingModal = false;
+            return;
+        }
+
+        $unit = $result['unit'];
+        $booking = $result['booking'];
 
         session()->flash('success', 'Booking unit ' . $unit->code . ' atas nama ' . $this->buyer_name . ' berhasil dicatat!');
         $this->showBookingModal = false;
@@ -252,9 +285,18 @@ trait HasUnitBookingsAndCommissions
             $photoPath = ImageCompressor::compressAndStore($this->unit_pay_comm_photo, 'commission-receipts');
         }
 
-        DB::transaction(function () use ($comm, $photoPath, $user) {
+        $outcome = DB::transaction(function () use ($photoPath, $user) {
+            $lockedComm = UnitCommission::with('unit')
+                ->where('unit_id', $this->unitId)
+                ->lockForUpdate()
+                ->findOrFail($this->unit_settling_commission_id);
+
+            if ((float) $this->unit_pay_comm_amount > (float) $lockedComm->remaining_amount) {
+                return ['exceeded' => true, 'remaining' => (float) $lockedComm->remaining_amount, 'seller_name' => $lockedComm->seller_name];
+            }
+
             $payment = UnitCommissionPayment::create([
-                'unit_commission_id' => $comm->id,
+                'unit_commission_id' => $lockedComm->id,
                 'payment_date' => $this->unit_pay_comm_date,
                 'amount' => $this->unit_pay_comm_amount,
                 'payment_method' => $this->unit_pay_comm_method,
@@ -263,11 +305,12 @@ trait HasUnitBookingsAndCommissions
                 'created_by' => $user->id,
             ]);
 
-            $unitCode = $comm->unit ? " Unit {$comm->unit->code}" : '';
-            $description = "Pembayaran Cicilan Komisi Penjual ({$comm->seller_name}){$unitCode}: Rp " . number_format($this->unit_pay_comm_amount, 0, ',', '.');
+            $unitCode = $lockedComm->unit ? " Unit {$lockedComm->unit->code}" : '';
+            $description = "Pembayaran Cicilan Komisi Penjual ({$lockedComm->seller_name}){$unitCode}: Rp " . number_format($this->unit_pay_comm_amount, 0, ',', '.');
 
             CashflowTransaction::create([
-                'project_id' => $comm->project_id,
+                'project_id' => $lockedComm->project_id,
+                'unit_id' => $lockedComm->unit_id,
                 'type' => 'keluar',
                 'category' => 'operasional',
                 'amount' => $this->unit_pay_comm_amount,
@@ -279,18 +322,25 @@ trait HasUnitBookingsAndCommissions
                 'created_by' => $user->id,
             ]);
 
-            $comm->recalculateStatus();
+            $lockedComm->recalculateStatus();
+
+            return ['exceeded' => false, 'seller_name' => $lockedComm->seller_name];
         });
+
+        if ($outcome['exceeded']) {
+            $this->addError('unit_pay_comm_amount', 'Nominal pembayaran cicilan komisi melebihi sisa hutang komisi terbaru (Rp ' . number_format($outcome['remaining'], 0, ',', '.') . ').');
+            return;
+        }
 
         ActivityLogger::log(
             'COMMISSION_PAYMENT_RECORDED',
-            "User {$user->name} mencatat pembayaran cicilan komisi '{$comm->seller_name}' sebesar Rp " . number_format($this->unit_pay_comm_amount, 0, ',', '.') . " & tercatat di Arus Kas."
+            "User {$user->name} mencatat pembayaran cicilan komisi '{$outcome['seller_name']}' sebesar Rp " . number_format($this->unit_pay_comm_amount, 0, ',', '.') . " & tercatat di Arus Kas."
         );
 
         $this->showCommissionPaymentModal = false;
         $this->unit_settling_commission_id = null;
 
-        $msg = "Pembayaran cicilan komisi '{$comm->seller_name}' sebesar Rp " . number_format($this->unit_pay_comm_amount, 0, ',', '.') . " berhasil dicatat ke Kas Keluar!";
+        $msg = "Pembayaran cicilan komisi '{$outcome['seller_name']}' sebesar Rp " . number_format($this->unit_pay_comm_amount, 0, ',', '.') . " berhasil dicatat ke Kas Keluar!";
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'title' => 'Pembayaran Berhasil!', 'message' => $msg]);
     }
@@ -306,7 +356,7 @@ trait HasUnitBookingsAndCommissions
         $comm = UnitCommission::with('unit')->where('unit_id', $this->unitId)->findOrFail($commissionId);
         $sellerName = $comm->seller_name;
         $unitCode = $comm->unit->code ?? $this->unitId;
-        $totalCommission = (float)$comm->total_commission;
+        $totalCommission = (float) $comm->commission_amount;
         $userName = $user->name ?? 'User';
 
         DB::transaction(function () use ($comm) {

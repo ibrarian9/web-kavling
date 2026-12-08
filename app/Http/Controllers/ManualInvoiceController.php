@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\ManualInvoice;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class ManualInvoiceController extends Controller
 {
@@ -15,13 +15,18 @@ class ManualInvoiceController extends Controller
     public function streamPdf(string $uuid)
     {
         $user = auth()->user();
-        if (!$user || (!$user->isAdminOrFounder() && !$user->isFinance())) {
-            abort(403, 'Akses ditolak. Anda tidak memiliki hak akses mengunduh invoice manual.');
-        }
-
         $invoice = ManualInvoice::with(['project', 'unit', 'creator'])
             ->where('uuid', $uuid)
             ->firstOrFail();
+
+        $canAccess = $user && (
+            $user->isSuperAdmin()
+            || $user->isFinance()
+            || ($invoice->unit && $user->isMarketing() && $user->hasDealtUnit($invoice->unit->id))
+        );
+        if (!$canAccess) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki hak akses mengunduh invoice manual.');
+        }
 
         $verifyUrl = route('verify.manual-invoice', $invoice->uuid);
         $qrCodeUrl = $this->generateQrBase64($verifyUrl);
@@ -43,7 +48,7 @@ class ManualInvoiceController extends Controller
 
         ActivityLogger::log(
             'PDF_EXPORT_MANUAL_INVOICE',
-            "Pengguna {$user->name} mencetak / mengunduh Invoice Tagihan Manual ({$invoice->invoice_number}) kepada {$invoice->customer_name} (Rp " . number_format($invoice->amount, 0, ',', '.') . ")."
+            "Pengguna {$user->name} mencetak / mengunduh Invoice Tagihan Manual ({$invoice->invoice_number}) kepada {$invoice->recipient_name} (Rp " . number_format($invoice->amount, 0, ',', '.') . ")."
         );
 
         return $pdf->stream($fileName);
@@ -65,18 +70,7 @@ class ManualInvoiceController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-            // Fallback to local SVG
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     private function terbilang($number)

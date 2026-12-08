@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\URL;
 
@@ -52,5 +55,15 @@ class AppServiceProvider extends ServiceProvider
 
         \Livewire\Livewire::component('cashflow', \App\Livewire\Cashflow\Index::class);
         \Livewire\Livewire::component('cashflow.index', \App\Livewire\Cashflow\Index::class);
+
+        RateLimiter::for('login', function (Request $request) {
+            $email = strtolower(trim((string) $request->input('email')));
+
+            return Limit::perMinute(6)->by($email . '|' . $request->ip());
+        });
+
+        RateLimiter::for('public-verify', function (Request $request) {
+            return Limit::perMinute(120)->by($request->ip());
+        });
     }
 }

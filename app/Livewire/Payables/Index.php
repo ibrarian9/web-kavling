@@ -164,8 +164,8 @@ class Index extends Component
         if (!$user) {
             return redirect()->route('login');
         }
-        if ($user->isMarketing()) {
-            abort(403, 'Akses modul Hutang & Piutang tidak diizinkan untuk role Marketing.');
+        if ($user->isMarketing() || $user->isAdmin() || $user->isPengawasProject()) {
+            abort(403, 'Akses modul Hutang & Piutang tidak diizinkan untuk role Anda.');
         }
 
         $this->settle_payment_date = now()->toDateString();
@@ -371,7 +371,9 @@ class Index extends Component
             $photoPath = \App\Services\ImageCompressor::compressAndStore($this->settle_receipt_photo, 'material-receipts');
         }
 
-        DB::transaction(function () use ($mat, $photoPath, $user) {
+        $mat = DB::transaction(function () use ($photoPath, $user) {
+            $mat = WeeklyMaterialPurchase::with(['unit', 'project'])->lockForUpdate()->findOrFail($this->settlingMaterialId);
+
             $mat->update([
                 'payment_status' => 'lunas',
                 'paid_at' => $this->settle_payment_date,
@@ -400,6 +402,8 @@ class Index extends Component
                     'created_by' => $user->id,
                 ]
             );
+
+            return $mat;
         });
 
         \App\Services\ActivityLogger::log(
@@ -454,9 +458,13 @@ class Index extends Component
             'worker_payment_notes' => 'nullable|string',
         ]);
 
-        $payroll = WorkerUnitPayroll::with(['worker', 'unit', 'project'])->findOrFail($this->settlingPayrollId);
+        $outcome = DB::transaction(function () use ($user) {
+            $payroll = WorkerUnitPayroll::with(['worker', 'unit', 'project'])->lockForUpdate()->findOrFail($this->settlingPayrollId);
 
-        DB::transaction(function () use ($payroll, $user) {
+            if ($payroll->status === 'lunas' && (float) $payroll->paid_amount >= (float) $payroll->agreed_salary) {
+                return ['already_paid' => true, 'worker_name' => $payroll->worker->name ?? ''];
+            }
+
             $salaryPayment = WorkerSalaryPayment::create([
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'worker_unit_payroll_id' => $payroll->id,
@@ -469,8 +477,8 @@ class Index extends Component
                 'created_by' => $user->id,
             ]);
 
-            $newPaidAmount = (float)$payroll->paid_amount + $this->worker_payment_amount;
-            $newStatus = ($newPaidAmount >= (float)$payroll->agreed_salary) ? 'lunas' : 'berjalan';
+            $newPaidAmount = (float) $payroll->paid_amount + (float) $this->worker_payment_amount;
+            $newStatus = ($newPaidAmount >= (float) $payroll->agreed_salary) ? 'lunas' : 'berjalan';
 
             $payroll->update([
                 'paid_amount' => $newPaidAmount,
@@ -493,12 +501,19 @@ class Index extends Component
                 'reference_id' => $salaryPayment->id,
                 'created_by' => $user->id,
             ]);
+
+            return ['already_paid' => false, 'worker_name' => $payroll->worker->name ?? ''];
         });
 
         $this->showWorkerPaymentModal = false;
         $this->settlingPayrollId = null;
 
-        $msg = "Pembayaran upah tukang '" . ($payroll->worker->name ?? '') . "' sebesar Rp " . number_format($this->worker_payment_amount, 0, ',', '.') . " berhasil dicatat!";
+        if ($outcome['already_paid']) {
+            session()->flash('error', 'Kontrak upah tukang ini sudah berstatus lunas.');
+            return;
+        }
+
+        $msg = "Pembayaran upah tukang '" . $outcome['worker_name'] . "' sebesar Rp " . number_format($this->worker_payment_amount, 0, ',', '.') . " berhasil dicatat!";
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'title' => 'Pembayaran Berhasil!', 'message' => $msg]);
     }
@@ -652,9 +667,15 @@ class Index extends Component
             $photoPath = \App\Services\ImageCompressor::compressAndStore($this->settle_comm_photo, 'commission-receipts');
         }
 
-        DB::transaction(function () use ($comm, $photoPath, $user) {
+        $outcome = DB::transaction(function () use ($photoPath, $user) {
+            $lockedComm = UnitCommission::with(['unit', 'project'])->lockForUpdate()->findOrFail($this->settlingCommissionId);
+
+            if ((float) $this->settle_comm_amount > (float) $lockedComm->remaining_amount) {
+                return ['exceeded' => true, 'remaining' => (float) $lockedComm->remaining_amount, 'seller_name' => $lockedComm->seller_name];
+            }
+
             $payment = \App\Models\UnitCommissionPayment::create([
-                'unit_commission_id' => $comm->id,
+                'unit_commission_id' => $lockedComm->id,
                 'payment_date' => $this->settle_comm_date,
                 'amount' => $this->settle_comm_amount,
                 'payment_method' => $this->settle_comm_method,
@@ -663,11 +684,11 @@ class Index extends Component
                 'created_by' => $user->id,
             ]);
 
-            $unitCode = $comm->unit ? " Unit {$comm->unit->code}" : '';
-            $description = "Pembayaran Cicilan Komisi Penjual ({$comm->seller_name}){$unitCode}: Rp " . number_format($this->settle_comm_amount, 0, ',', '.');
+            $unitCode = $lockedComm->unit ? " Unit {$lockedComm->unit->code}" : '';
+            $description = "Pembayaran Cicilan Komisi Penjual ({$lockedComm->seller_name}){$unitCode}: Rp " . number_format($this->settle_comm_amount, 0, ',', '.');
 
             CashflowTransaction::create([
-                'project_id' => $comm->project_id,
+                'project_id' => $lockedComm->project_id,
                 'type' => 'keluar',
                 'category' => 'operasional',
                 'amount' => $this->settle_comm_amount,
@@ -679,18 +700,25 @@ class Index extends Component
                 'created_by' => $user->id,
             ]);
 
-            $comm->recalculateStatus();
+            $lockedComm->recalculateStatus();
+
+            return ['exceeded' => false, 'seller_name' => $lockedComm->seller_name];
         });
+
+        if ($outcome['exceeded']) {
+            $this->addError('settle_comm_amount', 'Nominal melebihi sisa hutang komisi terbaru (Rp ' . number_format($outcome['remaining'], 0, ',', '.') . ').');
+            return;
+        }
 
         \App\Services\ActivityLogger::log(
             'COMMISSION_SETTLED',
-            "User {$user->name} mencatat pembayaran cicilan komisi '{$comm->seller_name}' sebesar Rp " . number_format($this->settle_comm_amount, 0, ',', '.') . " & tercatat di Arus Kas Global."
+            "User {$user->name} mencatat pembayaran cicilan komisi '{$outcome['seller_name']}' sebesar Rp " . number_format($this->settle_comm_amount, 0, ',', '.') . " & tercatat di Arus Kas Global."
         );
 
         $this->showSettleCommissionModal = false;
         $this->settlingCommissionId = null;
 
-        $msg = "Pembayaran cicilan komisi '{$comm->seller_name}' sebesar Rp " . number_format($this->settle_comm_amount, 0, ',', '.') . " berhasil dicatat ke Kas Keluar!";
+        $msg = "Pembayaran cicilan komisi '{$outcome['seller_name']}' sebesar Rp " . number_format($this->settle_comm_amount, 0, ',', '.') . " berhasil dicatat ke Kas Keluar!";
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'title' => 'Pembayaran Berhasil!', 'message' => $msg]);
     }
@@ -816,14 +844,18 @@ class Index extends Component
             'pay_rec_photo' => 'nullable|file|mimes:jpg,jpeg,png,webp,heic,heif,pdf|max:2048',
         ]);
 
-        $rec = CompanyReceivable::findOrFail($this->settlingReceivableId);
-
         $photoPath = null;
         if ($this->pay_rec_photo) {
             $photoPath = \App\Services\ImageCompressor::compressAndStore($this->pay_rec_photo, 'receivable-receipts');
         }
 
-        DB::transaction(function () use ($rec, $photoPath, $user) {
+        $outcome = DB::transaction(function () use ($photoPath, $user) {
+            $rec = CompanyReceivable::lockForUpdate()->findOrFail($this->settlingReceivableId);
+
+            if ($rec->status === 'lunas' && (float) $rec->paid_amount >= (float) $rec->amount) {
+                return ['already_paid' => true, 'debtor_name' => $rec->debtor_name];
+            }
+
             $payment = ReceivablePayment::create([
                 'company_receivable_id' => $rec->id,
                 'payment_date' => $this->pay_rec_date,
@@ -834,8 +866,8 @@ class Index extends Component
                 'created_by' => $user->id,
             ]);
 
-            $newPaid = (float)$rec->paid_amount + (float)$this->pay_rec_amount;
-            $newStatus = ($newPaid >= (float)$rec->amount) ? 'lunas' : 'belum_lunas';
+            $newPaid = (float) $rec->paid_amount + (float) $this->pay_rec_amount;
+            $newStatus = ($newPaid >= (float) $rec->amount) ? 'lunas' : 'belum_lunas';
 
             $rec->update([
                 'paid_amount' => $newPaid,
@@ -857,17 +889,24 @@ class Index extends Component
                 'receipt_photo_path' => $photoPath,
                 'created_by' => $user->id,
             ]);
-        });
 
-        \App\Services\ActivityLogger::log(
-            'RECEIVABLE_PAYMENT_RECORDED',
-            "User {$user->name} mencatat pengembalian piutang '{$rec->debtor_name}' sebesar Rp " . number_format($this->pay_rec_amount, 0, ',', '.') . " & masuk Kas Masuk Global."
-        );
+            return ['already_paid' => false, 'debtor_name' => $rec->debtor_name];
+        });
 
         $this->showPayReceivableModal = false;
         $this->settlingReceivableId = null;
 
-        $msg = "Pengembalian piutang dari '{$rec->debtor_name}' sebesar Rp " . number_format($this->pay_rec_amount, 0, ',', '.') . " berhasil dicatat ke Kas Masuk Global!";
+        if ($outcome['already_paid']) {
+            session()->flash('error', 'Piutang / kasbon ini sudah berstatus lunas.');
+            return;
+        }
+
+        \App\Services\ActivityLogger::log(
+            'RECEIVABLE_PAYMENT_RECORDED',
+            "User {$user->name} mencatat pengembalian piutang '{$outcome['debtor_name']}' sebesar Rp " . number_format($this->pay_rec_amount, 0, ',', '.') . " & masuk Kas Masuk Global."
+        );
+
+        $msg = "Pengembalian piutang dari '{$outcome['debtor_name']}' sebesar Rp " . number_format($this->pay_rec_amount, 0, ',', '.') . " berhasil dicatat ke Kas Masuk Global!";
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'title' => 'Kas Masuk Diterima!', 'message' => $msg]);
     }
@@ -988,14 +1027,18 @@ class Index extends Component
             'pay_debt_photo' => 'nullable|file|mimes:jpg,jpeg,png,webp,heic,heif,pdf|max:5120',
         ]);
 
-        $debt = CompanyDebt::findOrFail($this->settlingDebtId);
-
         $photoPath = null;
         if ($this->pay_debt_photo) {
             $photoPath = \App\Services\ImageCompressor::compressAndStore($this->pay_debt_photo, 'debt-receipts');
         }
 
-        DB::transaction(function () use ($debt, $photoPath, $user) {
+        $outcome = DB::transaction(function () use ($photoPath, $user) {
+            $debt = CompanyDebt::lockForUpdate()->findOrFail($this->settlingDebtId);
+
+            if ($debt->status === 'lunas' && (float) $debt->paid_amount >= (float) $debt->amount) {
+                return ['already_paid' => true, 'creditor_name' => $debt->creditor_name, 'title' => $debt->title];
+            }
+
             $payment = CompanyDebtPayment::create([
                 'company_debt_id' => $debt->id,
                 'payment_date' => $this->pay_debt_date,
@@ -1006,8 +1049,8 @@ class Index extends Component
                 'created_by' => $user->id,
             ]);
 
-            $newPaid = (float)$debt->paid_amount + (float)$this->pay_debt_amount;
-            $newStatus = ($newPaid >= (float)$debt->amount) ? 'lunas' : 'belum_lunas';
+            $newPaid = (float) $debt->paid_amount + (float) $this->pay_debt_amount;
+            $newStatus = ($newPaid >= (float) $debt->amount) ? 'lunas' : 'belum_lunas';
 
             $debt->update([
                 'paid_amount' => $newPaid,
@@ -1035,17 +1078,24 @@ class Index extends Component
                 'receipt_photo_path' => $photoPath,
                 'created_by' => $user->id,
             ]);
-        });
 
-        \App\Services\ActivityLogger::log(
-            'DEBT_PAYMENT_RECORDED',
-            "User {$user->name} mencatat pembayaran utang ke '{$debt->creditor_name}' ({$debt->title}) sebesar Rp " . number_format($this->pay_debt_amount, 0, ',', '.') . " & tercatat di Arus Kas Keluar."
-        );
+            return ['already_paid' => false, 'creditor_name' => $debt->creditor_name, 'title' => $debt->title];
+        });
 
         $this->showPayDebtModal = false;
         $this->settlingDebtId = null;
 
-        $msg = "Pembayaran utang ke '{$debt->creditor_name}' sebesar Rp " . number_format($this->pay_debt_amount, 0, ',', '.') . " berhasil dicatat ke Arus Kas Keluar!";
+        if ($outcome['already_paid']) {
+            session()->flash('error', 'Tagihan utang perusahaan ini sudah berstatus lunas.');
+            return;
+        }
+
+        \App\Services\ActivityLogger::log(
+            'DEBT_PAYMENT_RECORDED',
+            "User {$user->name} mencatat pembayaran utang ke '{$outcome['creditor_name']}' ({$outcome['title']}) sebesar Rp " . number_format($this->pay_debt_amount, 0, ',', '.') . " & tercatat di Arus Kas Keluar."
+        );
+
+        $msg = "Pembayaran utang ke '{$outcome['creditor_name']}' sebesar Rp " . number_format($this->pay_debt_amount, 0, ',', '.') . " berhasil dicatat ke Arus Kas Keluar!";
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'title' => 'Pembayaran Dicatat!', 'message' => $msg]);
     }
@@ -1264,7 +1314,7 @@ class Index extends Component
             $commissionQuery = UnitCommission::with(['project', 'unit', 'marketing', 'payer', 'payments']);
 
             if ($this->filter_status === 'belum_lunas') {
-                $commissionQuery->where('status', 'belum_dibayar');
+                $commissionQuery->whereIn('status', ['belum_dibayar', 'berjalan']);
             } elseif ($this->filter_status === 'lunas') {
                 $commissionQuery->where('status', 'lunas');
             }
@@ -1292,10 +1342,10 @@ class Index extends Component
             $unitCommissions = $emptyPaginator('com_page');
         }
 
-        // Total Unpaid Commissions KPI + Badge Count (1 query)
-        $commKpi = UnitCommission::where('status', 'belum_dibayar')
+        // Total Unpaid Commissions KPI + Badge Count (include both 'belum_dibayar' & partially paid 'berjalan')
+        $commKpi = UnitCommission::whereIn('status', ['belum_dibayar', 'berjalan'])
             ->when($this->filter_project_id, fn($q) => $q->where('project_id', $this->filter_project_id))
-            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(commission_amount), 0) as total_unpaid')
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(GREATEST(commission_amount - COALESCE(paid_amount, 0), 0)), 0) as total_unpaid')
             ->first();
         $totalUnpaidCommissions = (float) ($commKpi->total_unpaid ?? 0);
         $totalUnpaidCommissionsCount = (int) ($commKpi->total_count ?? 0);
@@ -1374,186 +1424,239 @@ class Index extends Component
         // TOTAL HUTANG PERUSAHAAN = Toko + Upah Worker + Komisi Penjual + Utang Sub-kon/Vendor/Luar Proyek
         $totalCompanyPayables = $totalUnpaidMaterialBills + $totalUnpaidWorkerWages + $totalUnpaidCommissions + $totalUnpaidCompanyDebts;
 
-        // 6. Global Settled History Collection (only queried when Tab Riwayat Lunas is active!)
+        // 6. Global Settled History Collection (SQL UNION ALL + paginate IDs + hydrate only <=10 rows on current page)
         if ($this->activeTab === 'settled_history') {
-            $settledHistory = collect();
+            $term = trim($this->search);
+            $termLower = strtolower($term);
+            $like = $term !== '' ? '%' . $term . '%' : null;
 
-        // Material Purchases Lunas
-        $mats = WeeklyMaterialPurchase::with(['project', 'unit', 'worker', 'pengawas', 'payer'])
-            ->where('payment_status', 'lunas')
-            ->when($this->filter_project_id, fn($q) => $q->where('project_id', $this->filter_project_id))
-            ->get();
+            $matUnionQ = DB::table('weekly_material_purchases as wmp')
+                ->leftJoin('units as u', 'u.id', '=', 'wmp.unit_id')
+                ->leftJoin('projects as p', 'p.id', '=', 'wmp.project_id')
+                ->where('wmp.payment_status', 'lunas')
+                ->when($this->filter_project_id, fn ($q) => $q->where('wmp.project_id', $this->filter_project_id));
+            if ($this->datePeriod !== 'all') {
+                $matUnionQ->where(function ($mq) {
+                    $mq->where(function ($paidQ) {
+                        $paidQ->whereNotNull('wmp.paid_at');
+                        $this->applyDatePeriodFilter($paidQ, 'wmp.paid_at');
+                    })->orWhere(function ($purchQ) {
+                        $purchQ->whereNull('wmp.paid_at');
+                        $this->applyDatePeriodFilter($purchQ, 'wmp.purchase_date');
+                    });
+                });
+            }
+            if ($like !== null && !str_contains('hutang toko material', $termLower)) {
+                $matUnionQ->where(function ($q) use ($like) {
+                    $q->where('wmp.item_name', 'like', $like)
+                      ->orWhere('wmp.store_name', 'like', $like)
+                      ->orWhere('wmp.notes', 'like', $like)
+                      ->orWhere('u.code', 'like', $like)
+                      ->orWhere('p.name', 'like', $like);
+                });
+            }
+            $matUnionQ->selectRaw("'material' as category_type, wmp.id as record_id, SUBSTR(COALESCE(wmp.paid_at, wmp.purchase_date), 1, 10) as sort_date");
 
-        foreach ($mats as $m) {
-            $settledHistory->push((object)[
-                'id' => $m->id,
-                'category_type' => 'material',
-                'category_name' => 'Hutang Toko Material',
-                'badge_class' => 'bg-amber-100 text-amber-800 border-amber-200',
-                'title' => $m->item_name . ' (' . ($m->store_name ?: 'Toko Material') . ')',
-                'sub_info' => 'Unit ' . ($m->unit->code ?? '-') . ' • Proyek ' . ($m->project->name ?? 'Operasional Umum'),
-                'date' => $m->paid_at ?? $m->purchase_date,
-                'amount' => (float)$m->total_price,
-                'status_label' => 'LUNAS TOKO',
-                'notes' => $m->notes,
-                'pdf_url' => route('material-purchases.receipt', $m->id),
-                'pdf_title' => 'Resi Material - ' . $m->item_name,
-                'model' => $m,
-            ]);
-        }
+            $wageUnionQ = DB::table('worker_salary_payments as wsp')
+                ->join('worker_unit_payrolls as wup', 'wup.id', '=', 'wsp.worker_unit_payroll_id')
+                ->leftJoin('workers as w', 'w.id', '=', 'wup.worker_id')
+                ->leftJoin('units as u', 'u.id', '=', 'wup.unit_id')
+                ->when($this->filter_project_id, fn ($q) => $q->where('wup.project_id', $this->filter_project_id));
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($wageUnionQ, 'wsp.payment_date');
+            }
+            if ($like !== null && !str_contains('upah worker / tukang', $termLower) && !str_contains('pembayaran upah', $termLower)) {
+                $wageUnionQ->where(function ($q) use ($like) {
+                    $q->where('w.name', 'like', $like)
+                      ->orWhere('u.code', 'like', $like)
+                      ->orWhere('wsp.payment_method', 'like', $like)
+                      ->orWhere('wsp.notes', 'like', $like);
+                });
+            }
+            $wageUnionQ->selectRaw("'worker_wage' as category_type, wsp.id as record_id, SUBSTR(wsp.payment_date, 1, 10) as sort_date");
 
-        // Worker Salary Payments (Upah Terbayar)
-        $spays = WorkerSalaryPayment::with(['payroll.project', 'payroll.unit', 'payroll.worker', 'creator'])
-            ->when($this->filter_project_id, fn($q) => $q->whereHas('payroll', fn($pq) => $pq->where('project_id', $this->filter_project_id)))
-            ->get();
+            $commUnionQ = DB::table('unit_commission_payments as ucp')
+                ->join('unit_commissions as uc', 'uc.id', '=', 'ucp.unit_commission_id')
+                ->leftJoin('units as u', 'u.id', '=', 'uc.unit_id')
+                ->when($this->filter_project_id, fn ($q) => $q->where('uc.project_id', $this->filter_project_id));
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($commUnionQ, 'ucp.payment_date');
+            }
+            if ($like !== null && !str_contains('komisi penjual unit', $termLower) && !str_contains('cicilan komisi', $termLower)) {
+                $commUnionQ->where(function ($q) use ($like) {
+                    $q->where('uc.seller_name', 'like', $like)
+                      ->orWhere('u.code', 'like', $like)
+                      ->orWhere('ucp.payment_method', 'like', $like)
+                      ->orWhere('ucp.notes', 'like', $like);
+                });
+            }
+            $commUnionQ->selectRaw("'commission' as category_type, ucp.id as record_id, SUBSTR(ucp.payment_date, 1, 10) as sort_date");
 
-        foreach ($spays as $sp) {
-            $settledHistory->push((object)[
-                'id' => $sp->id,
-                'category_type' => 'worker_wage',
-                'category_name' => 'Upah Worker / Tukang',
-                'badge_class' => 'bg-blue-100 text-blue-800 border-blue-200',
-                'title' => 'Pembayaran Upah ' . ($sp->payroll->worker->name ?? 'Pekerja'),
-                'sub_info' => 'Unit ' . ($sp->payroll->unit->code ?? '-') . ' • Method: ' . $sp->payment_method,
-                'date' => $sp->payment_date,
-                'amount' => (float)$sp->amount_paid,
-                'status_label' => 'TERBAYAR',
-                'notes' => $sp->notes,
-                'pdf_url' => route('payroll.receipt', $sp->uuid),
-                'pdf_title' => 'Resi Upah Tukang - ' . ($sp->payroll->worker->name ?? 'Pekerja'),
-                'model' => $sp,
-            ]);
-        }
+            $recUnionQ = DB::table('receivable_payments as rp')
+                ->join('company_receivables as cr', 'cr.id', '=', 'rp.company_receivable_id');
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($recUnionQ, 'rp.payment_date');
+            }
+            if ($like !== null && !str_contains('pengembalian piutang staf', $termLower) && !str_contains('pengembalian kasbon', $termLower)) {
+                $recUnionQ->where(function ($q) use ($like) {
+                    $q->where('cr.debtor_name', 'like', $like)
+                      ->orWhere('rp.payment_method', 'like', $like)
+                      ->orWhere('rp.notes', 'like', $like);
+                });
+            }
+            $recUnionQ->selectRaw("'receivable' as category_type, rp.id as record_id, SUBSTR(rp.payment_date, 1, 10) as sort_date");
 
-        // Commission Payments (Cicilan Komisi Terbayar)
-        $commPayments = \App\Models\UnitCommissionPayment::with(['commission.project', 'commission.unit', 'creator'])
-            ->when($this->filter_project_id, fn($q) => $q->whereHas('commission', fn($cq) => $cq->where('project_id', $this->filter_project_id)))
-            ->get();
+            $debtUnionQ = DB::table('company_debt_payments as cdp')
+                ->join('company_debts as cd', 'cd.id', '=', 'cdp.company_debt_id')
+                ->leftJoin('projects as p', 'p.id', '=', 'cd.project_id')
+                ->when($this->filter_project_id, fn ($q) => $q->where('cd.project_id', $this->filter_project_id));
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($debtUnionQ, 'cdp.payment_date');
+            }
+            if ($like !== null && !str_contains('utang sub-kon / vendor / luar proyek', $termLower) && !str_contains('bayar utang', $termLower)) {
+                $debtUnionQ->where(function ($q) use ($like) {
+                    $q->where('cd.creditor_name', 'like', $like)
+                      ->orWhere('cd.title', 'like', $like)
+                      ->orWhere('p.name', 'like', $like)
+                      ->orWhere('cdp.payment_method', 'like', $like)
+                      ->orWhere('cdp.notes', 'like', $like);
+                });
+            }
+            $debtUnionQ->selectRaw("'company_debt' as category_type, cdp.id as record_id, SUBSTR(cdp.payment_date, 1, 10) as sort_date");
 
-        foreach ($commPayments as $cp) {
-            $settledHistory->push((object)[
-                'id' => $cp->id,
-                'category_type' => 'commission',
-                'category_name' => 'Komisi Penjual Unit',
-                'badge_class' => 'bg-purple-100 text-purple-800 border-purple-200',
-                'title' => 'Cicilan Komisi ' . ($cp->commission->seller_name ?? 'Penjual'),
-                'sub_info' => 'Unit ' . ($cp->commission->unit->code ?? '-') . ' • Method: ' . $cp->payment_method,
-                'date' => $cp->payment_date,
-                'amount' => (float)$cp->amount,
-                'status_label' => 'TERBAYAR',
-                'notes' => $cp->notes,
-                'pdf_url' => route('receipts.commission-payment', $cp->id),
-                'pdf_title' => 'Resi Komisi - ' . ($cp->commission->seller_name ?? 'Penjual'),
-                'model' => $cp,
-            ]);
-        }
+            $unionQuery = $matUnionQ
+                ->unionAll($wageUnionQ)
+                ->unionAll($commUnionQ)
+                ->unionAll($recUnionQ)
+                ->unionAll($debtUnionQ);
 
-        // Receivable Payments (Pengembalian Kasbon Diterima)
-        $recPayments = ReceivablePayment::with(['receivable', 'creator'])->get();
+            $outerQuery = DB::query()->fromSub($unionQuery, 'settled_union');
+            $totalSettledCount = (int) (clone $outerQuery)->count();
 
-        foreach ($recPayments as $rp) {
-            $settledHistory->push((object)[
-                'id' => $rp->id,
-                'category_type' => 'receivable',
-                'category_name' => 'Pengembalian Piutang Staf',
-                'badge_class' => 'bg-emerald-100 text-emerald-800 border-emerald-200',
-                'title' => 'Pengembalian Kasbon ' . ($rp->receivable->debtor_name ?? 'Peminjam'),
-                'sub_info' => 'Metode: ' . $rp->payment_method,
-                'date' => $rp->payment_date,
-                'amount' => (float)$rp->amount,
-                'status_label' => 'KAS MASUK DITERIMA',
-                'notes' => $rp->notes,
-                'pdf_url' => route('receipts.receivable-payment', $rp->id),
-                'pdf_title' => 'Kwitansi Pengembalian Kasbon - ' . ($rp->receivable->debtor_name ?? 'Peminjam'),
-                'model' => $rp,
-            ]);
-        }
+            $hisPage = LengthAwarePaginator::resolveCurrentPage('his_page');
+            $perPage = 10;
+            $pageRefs = $outerQuery
+                ->orderByDesc('sort_date')
+                ->orderByDesc('record_id')
+                ->forPage($hisPage, $perPage)
+                ->get();
 
-        // Company Debt Payments (Cicilan/Pelunasan Utang Sub-kon & Vendor Terbayar)
-        $debtPayments = CompanyDebtPayment::with(['debt.project', 'creator'])
-            ->when($this->filter_project_id, fn($q) => $q->whereHas('debt', fn($dq) => $dq->where('project_id', $this->filter_project_id)))
-            ->get();
+            $idsByType = $pageRefs->groupBy('category_type')->map(fn ($rows) => $rows->pluck('record_id')->all());
 
-        foreach ($debtPayments as $dp) {
-            $projName = $dp->debt->project ? 'Proyek ' . $dp->debt->project->name : 'Di Luar Proyek';
-            $settledHistory->push((object)[
-                'id' => $dp->id,
-                'category_type' => 'company_debt',
-                'category_name' => 'Utang Sub-kon / Vendor / Luar Proyek',
-                'badge_class' => 'bg-rose-100 text-rose-800 border-rose-200',
-                'title' => 'Bayar Utang ' . ($dp->debt->creditor_name ?? 'Kreditur') . ' (' . ($dp->debt->title ?? '-') . ')',
-                'sub_info' => $projName . ' • ' . ($dp->debt->creditor_type_label ?? 'Utang') . ' • Method: ' . $dp->payment_method,
-                'date' => $dp->payment_date,
-                'amount' => (float)$dp->amount,
-                'status_label' => 'KAS KELUAR TERBAYAR',
-                'notes' => $dp->notes,
-                'pdf_url' => route('receipts.company-debt-payment', $dp->id),
-                'pdf_title' => 'Resi Pembayaran Utang - ' . ($dp->debt->creditor_name ?? 'Kreditur'),
-                'model' => $dp,
-            ]);
-        }
+            $matsMap = !empty($idsByType['material'])
+                ? WeeklyMaterialPurchase::with(['project:id,name', 'unit:id,code', 'worker:id,name', 'pengawas:id,name', 'payer:id,name'])
+                    ->whereIn('id', $idsByType['material'])->get()->keyBy('id')
+                : collect();
 
-        // Search filter for Settled History
-        if (trim($this->search) !== '') {
-            $term = strtolower(trim($this->search));
-            $settledHistory = $settledHistory->filter(function ($item) use ($term) {
-                return str_contains(strtolower($item->title), $term)
-                    || str_contains(strtolower($item->sub_info), $term)
-                    || str_contains(strtolower($item->category_name), $term)
-                    || str_contains(strtolower($item->notes ?? ''), $term);
-            });
-        }
+            $spaysMap = !empty($idsByType['worker_wage'])
+                ? WorkerSalaryPayment::with(['payroll.project:id,name', 'payroll.unit:id,code', 'payroll.worker:id,name', 'creator:id,name'])
+                    ->whereIn('id', $idsByType['worker_wage'])->get()->keyBy('id')
+                : collect();
 
-        // Date Period filter for Settled History
-        if ($this->datePeriod !== 'all') {
-            $settledHistory = $settledHistory->filter(function ($item) {
-                if (empty($item->date)) {
-                    return false;
+            $commPaysMap = !empty($idsByType['commission'])
+                ? \App\Models\UnitCommissionPayment::with(['commission.project:id,name', 'commission.unit:id,code', 'creator:id,name'])
+                    ->whereIn('id', $idsByType['commission'])->get()->keyBy('id')
+                : collect();
+
+            $recPaysMap = !empty($idsByType['receivable'])
+                ? ReceivablePayment::with(['receivable:id,debtor_name', 'creator:id,name'])
+                    ->whereIn('id', $idsByType['receivable'])->get()->keyBy('id')
+                : collect();
+
+            $debtPaysMap = !empty($idsByType['company_debt'])
+                ? CompanyDebtPayment::with(['debt.project:id,name', 'creator:id,name'])
+                    ->whereIn('id', $idsByType['company_debt'])->get()->keyBy('id')
+                : collect();
+
+            $currentPageItems = collect();
+            foreach ($pageRefs as $ref) {
+                if ($ref->category_type === 'material' && ($m = $matsMap->get($ref->record_id))) {
+                    $currentPageItems->push((object)[
+                        'id' => $m->id,
+                        'category_type' => 'material',
+                        'category_name' => 'Hutang Toko Material',
+                        'badge_class' => 'bg-amber-100 text-amber-800 border-amber-200',
+                        'title' => $m->item_name . ' (' . ($m->store_name ?: 'Toko Material') . ')',
+                        'sub_info' => 'Unit ' . ($m->unit->code ?? '-') . ' • Proyek ' . ($m->project->name ?? 'Operasional Umum'),
+                        'date' => $m->paid_at ?? $m->purchase_date,
+                        'amount' => (float)$m->total_price,
+                        'status_label' => 'LUNAS TOKO',
+                        'notes' => $m->notes,
+                        'pdf_url' => route('material-purchases.receipt', $m->id),
+                        'pdf_title' => 'Resi Material - ' . $m->item_name,
+                        'model' => $m,
+                    ]);
+                } elseif ($ref->category_type === 'worker_wage' && ($sp = $spaysMap->get($ref->record_id))) {
+                    $currentPageItems->push((object)[
+                        'id' => $sp->id,
+                        'category_type' => 'worker_wage',
+                        'category_name' => 'Upah Worker / Tukang',
+                        'badge_class' => 'bg-blue-100 text-blue-800 border-blue-200',
+                        'title' => 'Pembayaran Upah ' . ($sp->payroll->worker->name ?? 'Pekerja'),
+                        'sub_info' => 'Unit ' . ($sp->payroll->unit->code ?? '-') . ' • Method: ' . $sp->payment_method,
+                        'date' => $sp->payment_date,
+                        'amount' => (float)$sp->amount_paid,
+                        'status_label' => 'TERBAYAR',
+                        'notes' => $sp->notes,
+                        'pdf_url' => route('payroll.receipt', $sp->uuid),
+                        'pdf_title' => 'Resi Upah Tukang - ' . ($sp->payroll->worker->name ?? 'Pekerja'),
+                        'model' => $sp,
+                    ]);
+                } elseif ($ref->category_type === 'commission' && ($cp = $commPaysMap->get($ref->record_id))) {
+                    $currentPageItems->push((object)[
+                        'id' => $cp->id,
+                        'category_type' => 'commission',
+                        'category_name' => 'Komisi Penjual Unit',
+                        'badge_class' => 'bg-purple-100 text-purple-800 border-purple-200',
+                        'title' => 'Cicilan Komisi ' . ($cp->commission->seller_name ?? 'Penjual'),
+                        'sub_info' => 'Unit ' . ($cp->commission->unit->code ?? '-') . ' • Method: ' . $cp->payment_method,
+                        'date' => $cp->payment_date,
+                        'amount' => (float)$cp->amount,
+                        'status_label' => 'TERBAYAR',
+                        'notes' => $cp->notes,
+                        'pdf_url' => route('receipts.commission-payment', $cp->id),
+                        'pdf_title' => 'Resi Komisi - ' . ($cp->commission->seller_name ?? 'Penjual'),
+                        'model' => $cp,
+                    ]);
+                } elseif ($ref->category_type === 'receivable' && ($rp = $recPaysMap->get($ref->record_id))) {
+                    $currentPageItems->push((object)[
+                        'id' => $rp->id,
+                        'category_type' => 'receivable',
+                        'category_name' => 'Pengembalian Piutang Staf',
+                        'badge_class' => 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                        'title' => 'Pengembalian Kasbon ' . ($rp->receivable->debtor_name ?? 'Peminjam'),
+                        'sub_info' => 'Metode: ' . $rp->payment_method,
+                        'date' => $rp->payment_date,
+                        'amount' => (float)$rp->amount,
+                        'status_label' => 'KAS MASUK DITERIMA',
+                        'notes' => $rp->notes,
+                        'pdf_url' => route('receipts.receivable-payment', $rp->id),
+                        'pdf_title' => 'Kwitansi Pengembalian Kasbon - ' . ($rp->receivable->debtor_name ?? 'Peminjam'),
+                        'model' => $rp,
+                    ]);
+                } elseif ($ref->category_type === 'company_debt' && ($dp = $debtPaysMap->get($ref->record_id))) {
+                    $projName = $dp->debt->project ? 'Proyek ' . $dp->debt->project->name : 'Di Luar Proyek';
+                    $currentPageItems->push((object)[
+                        'id' => $dp->id,
+                        'category_type' => 'company_debt',
+                        'category_name' => 'Utang Sub-kon / Vendor / Luar Proyek',
+                        'badge_class' => 'bg-rose-100 text-rose-800 border-rose-200',
+                        'title' => 'Bayar Utang ' . ($dp->debt->creditor_name ?? 'Kreditur') . ' (' . ($dp->debt->title ?? '-') . ')',
+                        'sub_info' => $projName . ' • ' . ($dp->debt->creditor_type_label ?? 'Utang') . ' • Method: ' . $dp->payment_method,
+                        'date' => $dp->payment_date,
+                        'amount' => (float)$dp->amount,
+                        'status_label' => 'KAS KELUAR TERBAYAR',
+                        'notes' => $dp->notes,
+                        'pdf_url' => route('receipts.company-debt-payment', $dp->id),
+                        'pdf_title' => 'Resi Pembayaran Utang - ' . ($dp->debt->creditor_name ?? 'Kreditur'),
+                        'model' => $dp,
+                    ]);
                 }
-                $d = is_string($item->date) ? substr($item->date, 0, 10) : $item->date->toDateString();
-                switch ($this->datePeriod) {
-                    case 'today':
-                        return $d === \Carbon\Carbon::today()->toDateString();
-                    case 'yesterday':
-                        return $d === \Carbon\Carbon::yesterday()->toDateString();
-                    case 'this_week':
-                        return $d >= \Carbon\Carbon::now()->startOfWeek()->toDateString() && $d <= \Carbon\Carbon::now()->endOfWeek()->toDateString();
-                    case 'this_month':
-                        return substr($d, 0, 7) === \Carbon\Carbon::now()->format('Y-m');
-                    case 'last_month':
-                        return substr($d, 0, 7) === \Carbon\Carbon::now()->subMonth()->format('Y-m');
-                    case 'this_year':
-                        return substr($d, 0, 4) === \Carbon\Carbon::now()->format('Y');
-                    case 'custom':
-                        if ($this->startDate && $this->endDate) {
-                            $min = min($this->startDate, $this->endDate);
-                            $max = max($this->startDate, $this->endDate);
-                            return $d >= $min && $d <= $max;
-                        } elseif ($this->startDate) {
-                            return $d >= $this->startDate;
-                        } elseif ($this->endDate) {
-                            return $d <= $this->endDate;
-                        }
-                        return true;
-                    default:
-                        return true;
-                }
-            });
-        }
-
-        // Sort by date descending
-        $settledHistorySorted = $settledHistory->sortByDesc(function ($item) {
-            $d = $item->date ? (is_string($item->date) ? $item->date : $item->date->format('Y-m-d')) : '0000-00-00';
-            return $d . '_' . $item->id;
-        })->values();
-
-        $hisPage = LengthAwarePaginator::resolveCurrentPage('his_page');
-        $perPage = 10;
-        $currentPageItems = $settledHistorySorted->slice(($hisPage - 1) * $perPage, $perPage)->values();
+            }
 
             $paginatedSettledHistory = new LengthAwarePaginator(
                 $currentPageItems,
-                $settledHistorySorted->count(),
+                $totalSettledCount,
                 $perPage,
                 $hisPage,
                 [

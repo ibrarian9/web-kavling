@@ -148,9 +148,9 @@ class Index extends Component
 
         $databaseLogs = $logsQuery->paginate(25);
 
-        // Parse raw laravel.log lines (only if file tab is active or search active)
+        // Parse raw laravel.log lines (only when the file log tab is active)
         $rawLogLines = [];
-        if ($this->activeTab === 'file' || $this->search) {
+        if ($this->activeTab === 'file') {
             $logPath = storage_path('logs/laravel.log');
             $lines = $this->readLastLogLines($logPath, 300);
 
@@ -162,9 +162,9 @@ class Index extends Component
             }
         }
 
-        // Parse Deprecations Log lines
+        // Parse Deprecations Log lines (only when the file log tab is active)
         $deprecationLines = [];
-        if ($this->activeTab === 'file' || $this->search) {
+        if ($this->activeTab === 'file') {
             $depPath = storage_path('logs/php-deprecation-warnings.log');
             $depLines = $this->readLastLogLines($depPath, 300);
 

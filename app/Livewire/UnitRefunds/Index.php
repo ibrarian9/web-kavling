@@ -399,14 +399,15 @@ class Index extends Component
 
         if (!$isUpdate) {
             $checkUnit = Unit::find((int) $this->unit_id);
-            if (!$checkUnit || $checkUnit->status === UnitStatus::TERSEDIA->value) {
-                $this->addError('unit_id', 'Unit ini sudah berstatus Tersedia dan tidak dapat diproses refund.');
+            if (!$checkUnit || in_array($checkUnit->status, [UnitStatus::TERSEDIA->value, UnitStatus::DITOLAK->value, UnitStatus::DRAFT->value, UnitStatus::BATAL->value], true)) {
+                $this->addError('unit_id', 'Unit ini berstatus Tersedia / Draft / Batal / Proposal Ditolak dan tidak dapat diproses refund.');
 
                 return;
             }
         }
 
-        $savedRefund = DB::transaction(function () use ($user, $totalPaid, $deduction, $refundAmount, $isUpdate) {
+        $persistRefund = function () use ($user, $totalPaid, $deduction, $refundAmount, $isUpdate) {
+            return DB::transaction(function () use ($user, $totalPaid, $deduction, $refundAmount, $isUpdate) {
             if ($isUpdate) {
                 $refund = UnitRefund::with(['project', 'unit'])->findOrFail($this->editingId);
                 $refund->update([
@@ -513,6 +514,17 @@ class Index extends Component
                 ->where('status', '!=', 'dibatalkan')
                 ->update(['status' => 'dibatalkan']);
 
+            // 2b. Batalkan proposal harga aktif/disetujui pada unit agar tidak terbawa ke penjualan berikutnya
+            \App\Models\PriceProposal::where('unit_id', $unit->id)
+                ->whereIn('status', ['menunggu', 'disetujui'])
+                ->get()
+                ->each(function ($proposal) use ($refund, $user) {
+                    $proposal->update([
+                        'status' => 'ditolak',
+                        'notes' => trim(($proposal->notes ? $proposal->notes . ' | ' : '') . "Dibatalkan otomatis karena Refund Unit ({$refund->refund_number}) oleh {$user->name}"),
+                    ]);
+                });
+
             // 3. Kembalikan status unit menjadi Tersedia
             $unit->update(['status' => UnitStatus::TERSEDIA->value]);
 
@@ -532,7 +544,12 @@ class Index extends Component
             }
 
             return $refund;
-        });
+            });
+        };
+
+        $savedRefund = $isUpdate
+            ? $persistRefund()
+            : LetterNumberService::withLock($this->refund_date, $persistRefund);
 
         ActivityLogger::log(
             $isUpdate ? 'UNIT_REFUND_UPDATED' : 'UNIT_REFUND_CREATED',
@@ -668,7 +685,7 @@ class Index extends Component
 
         $refundableUnits = ($this->showModal && !$this->editingId)
             ? Unit::with(['project:id,name', 'officialDocument', 'activeBooking', 'bookings'])
-                ->whereNotIn('status', [UnitStatus::TERSEDIA->value, 'infrastruktur'])
+                ->whereNotIn('status', [UnitStatus::TERSEDIA->value, UnitStatus::DITOLAK->value, UnitStatus::DRAFT->value, UnitStatus::BATAL->value, 'infrastruktur'])
                 ->where('category', '!=', 'infrastruktur')
                 ->orderBy('project_id')
                 ->orderBy('code')

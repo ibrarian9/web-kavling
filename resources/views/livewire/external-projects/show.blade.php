@@ -446,7 +446,7 @@
                                     @php $grandTotalModal = 0; @endphp
                                     @foreach($material_rows as $index => $row)
                                         @php $grandTotalModal += (float) ($row['total_price'] ?? 0); @endphp
-                                        <tr class="hover:bg-slate-50/60 transition">
+                                        <tr wire:key="ext-material-row-{{ $index }}" class="hover:bg-slate-50/60 transition">
                                             <td class="p-2 text-center text-slate-400 font-mono text-[11px]">
                                                 {{ $index + 1 }}
                                             </td>

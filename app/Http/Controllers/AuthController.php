@@ -47,10 +47,30 @@ class AuthController extends Controller
 
     public function switchRole(Request $request, string $role)
     {
+        if (!app()->environment(['local', 'testing'])) {
+            abort(403, 'Fitur beralih peran hanya tersedia pada mode pengembangan.');
+        }
+
+        $currentUser = Auth::user();
+        $impersonatorFounderId = $request->session()->get('impersonator_founder_id');
+        $isAuthorizedImpersonator = $impersonatorFounderId
+            && User::where('id', $impersonatorFounderId)->where('role', 'founder')->where('is_active', true)->exists();
+
+        if (!$currentUser || (!$currentUser->isFounder() && !$isAuthorizedImpersonator)) {
+            abort(403, 'Akses ditolak. Hanya Founder yang berhak menggunakan fitur beralih peran.');
+        }
+
+        $founderIdToPreserve = $currentUser->isFounder() ? $currentUser->id : $impersonatorFounderId;
+
         $user = User::where('role', $role)->where('is_active', true)->first();
         if ($user) {
             Auth::login($user);
             $request->session()->regenerate();
+            if ($user->isFounder()) {
+                $request->session()->forget('impersonator_founder_id');
+            } else {
+                $request->session()->put('impersonator_founder_id', $founderIdToPreserve);
+            }
             ActivityLogger::log('AUTH_SWITCH_ROLE', 'Beralih peran menjadi: ' . strtoupper($role));
             return redirect()->route('dashboard')->with('success', 'Berhasil beralih peran sebagai: ' . strtoupper($role));
         }

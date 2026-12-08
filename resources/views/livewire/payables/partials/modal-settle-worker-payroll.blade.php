@@ -26,8 +26,8 @@
         </div>
 
         <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <button type="button" wire:click="$set('showWorkerPaymentModal', false)" class="btn-secondary">Batal</button>
-            <button type="submit" class="btn-primary bg-blue-600 hover:bg-blue-700">Konfirmasi Pembayaran & Catat Kas Keluar</button>
+            <x-button type="button" variant="secondary" wire:click="$set('showWorkerPaymentModal', false)">Batal</x-button>
+            <x-button type="submit" variant="blue" loadingTarget="processWorkerPayment">Konfirmasi Pembayaran & Catat Kas Keluar</x-button>
         </div>
     </form>
 </x-modal-dialog>

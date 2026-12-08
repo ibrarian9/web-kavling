@@ -289,24 +289,14 @@ test('FATAL SCENARIO: unauthorized project supervisor cannot settle material deb
         'payment_status' => 'belum_lunas',
     ]);
 
-    // Acting as regular supervisor (not Founder or Finance)
+    // Acting as regular project supervisor (not Founder or Finance) -> blocked 403 at module mount
     $this->actingAs($this->pengawas);
 
-    // Attempt to settle material debt
     Livewire::test(\App\Livewire\Payables\Index::class)
-        ->call('openSettleModal', $purchase->id)
-        ->set('settle_payment_date', '2026-08-14')
-        ->call('processMaterialSettlement');
+        ->assertStatus(403);
 
     $purchase->refresh();
     expect($purchase->payment_status)->toBe('belum_lunas');
-
-    // Attempt to create commission
-    Livewire::test(\App\Livewire\Payables\Index::class)
-        ->call('openCreateCommissionModal')
-        ->set('comm_seller_name', 'Hacker Marketing')
-        ->set('comm_amount', 10000000)
-        ->call('saveCommission');
 
     $comm = \App\Models\UnitCommission::where('seller_name', 'Hacker Marketing')->first();
     expect($comm)->toBeNull();

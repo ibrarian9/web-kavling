@@ -47,6 +47,14 @@ class Index extends Component
     {
         $this->resetValidation();
         $user = User::findOrFail($id);
+
+        if ($user->isFounder() && !auth()->user()->isFounder()) {
+            $err = 'Akses ditolak. Akun Founder Executive hanya dapat dikelola oleh Founder.';
+            session()->flash('error', $err);
+            $this->dispatch('notify', ['type' => 'error', 'title' => 'Akses Ditolak', 'message' => $err]);
+            return;
+        }
+
         $this->editingUserId = $user->id;
         $this->name = $user->name;
         $this->email = $user->email;
@@ -58,15 +66,40 @@ class Index extends Component
 
     public function saveUser()
     {
-        if (!auth()->user()->isSuperAdmin()) {
+        $actorUser = auth()->user();
+        if (!$actorUser || !$actorUser->isSuperAdmin()) {
             session()->flash('error', 'Hanya Admin Utama / Supervisor yang berhak mengelola akun pengguna.');
             return;
         }
 
+        $isActorFounder = $actorUser->isFounder();
+
+        if ($this->editingUserId) {
+            $existing = User::findOrFail($this->editingUserId);
+            if ($existing->isFounder() && !$isActorFounder) {
+                $err = 'Akses ditolak. Hanya Founder yang dapat mengubah akun Founder Executive.';
+                session()->flash('error', $err);
+                $this->dispatch('notify', ['type' => 'error', 'title' => 'Akses Ditolak', 'message' => $err]);
+                return;
+            }
+        }
+
+        if (!$isActorFounder && $this->role === 'founder') {
+            $err = 'Akses ditolak. Hanya Founder yang berhak menetapkan peran Founder Executive.';
+            session()->flash('error', $err);
+            $this->dispatch('notify', ['type' => 'error', 'title' => 'Akses Ditolak', 'message' => $err]);
+            $this->addError('role', $err);
+            return;
+        }
+
+        $allowedRoles = $isActorFounder
+            ? 'founder,admin,supervisor,pengawas_project,finance,marketing'
+            : 'admin,supervisor,pengawas_project,finance,marketing';
+
         $rules = [
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email,' . ($this->editingUserId ?? 'NULL'),
-            'role' => 'required|in:founder,admin,supervisor,pengawas_project,finance,marketing',
+            'role' => 'required|in:' . $allowedRoles,
             'is_active' => 'boolean',
         ];
 
@@ -115,6 +148,13 @@ class Index extends Component
         }
 
         $user = User::findOrFail($id);
+        if ($user->isFounder() && !auth()->user()->isFounder()) {
+            $err = 'Akses ditolak. Hanya Founder yang dapat mengubah status akun Founder Executive.';
+            session()->flash('error', $err);
+            $this->dispatch('notify', ['type' => 'error', 'title' => 'Akses Ditolak', 'message' => $err]);
+            return;
+        }
+
         if ($user->id === auth()->id()) {
             $err = 'Anda tidak dapat menonaktifkan akun Anda sendiri.';
             session()->flash('error', $err);
@@ -141,10 +181,31 @@ class Index extends Component
         }
 
         $user = User::findOrFail($id);
+        if ($user->isFounder() && !auth()->user()->isFounder()) {
+            $err = 'Akses ditolak. Hanya Founder yang dapat menghapus akun Founder Executive.';
+            session()->flash('error', $err);
+            $this->dispatch('notify', ['type' => 'error', 'title' => 'Akses Ditolak', 'message' => $err]);
+            return;
+        }
+
         if ($user->id === auth()->id()) {
             $err = 'Anda tidak dapat menghapus akun Anda sendiri.';
             session()->flash('error', $err);
             $this->dispatch('notify', ['type' => 'error', 'title' => 'Gagal!', 'message' => $err]);
+            return;
+        }
+
+        $hasHistoricalRecords = \App\Models\Project::where('created_by', $user->id)->exists()
+            || \App\Models\Unit::where('created_by', $user->id)->exists()
+            || \App\Models\CashflowTransaction::where('created_by', $user->id)->exists()
+            || \App\Models\Booking::where('created_by', $user->id)->exists()
+            || \App\Models\InstallmentPayment::where('created_by', $user->id)->exists()
+            || \App\Models\OfficialDocument::where('issued_by', $user->id)->exists();
+
+        if ($hasHistoricalRecords) {
+            $err = 'Akun ini memiliki histori transaksi/proyek aktif di sistem. Gunakan tombol Nonaktifkan agar jejak audit keuangan tetap utuh.';
+            session()->flash('error', $err);
+            $this->dispatch('notify', ['type' => 'error', 'title' => 'Tidak Dapat Dihapus', 'message' => $err]);
             return;
         }
 
@@ -159,7 +220,7 @@ class Index extends Component
 
         \App\Services\ActivityLogger::log(
             'DELETE_USER',
-            "Founder menghapus akun user: {$name} ({$email} - Role: {$role})"
+            auth()->user()->name . " menghapus akun user: {$name} ({$email} - Role: {$role})"
         );
 
         $msg = 'Akun user ' . $name . ' (' . $email . ') berhasil dihapus dari sistem!';

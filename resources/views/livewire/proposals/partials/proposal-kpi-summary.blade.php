@@ -19,7 +19,7 @@
             </div>
         </div>
         <p class="text-2xl font-extrabold text-amber-600 font-mono mt-2">
-            {{ \App\Models\PriceProposal::where('status', 'menunggu')->count() }} Menunggu
+            {{ $pendingProposalsCount ?? 0 }} Menunggu
         </p>
         <p class="text-[11px] text-slate-400 mt-1">Memerlukan keputusannya Founder & Supervisor</p>
     </div>
@@ -32,7 +32,7 @@
             </div>
         </div>
         <p class="text-2xl font-extrabold text-emerald-700 font-mono mt-2">
-            {{ \App\Models\PriceProposal::where('status', 'disetujui')->count() }} Disetujui
+            {{ $approvedProposalsCount ?? 0 }} Disetujui
         </p>
         <p class="text-[11px] text-slate-400 mt-1">Harga disetujui & siap cetak SPP</p>
     </div>

@@ -8,22 +8,18 @@ use App\Models\UnitInstallment;
 use App\Services\ActivityLogger;
 use App\Services\ImageCompressor;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class RecordInstallmentPaymentAction
 {
     public function execute(int $installmentId, array $data, $receiptPhoto = null, ?int $editingPaymentId = null): array
     {
         return DB::transaction(function () use ($installmentId, $data, $receiptPhoto, $editingPaymentId) {
-            $inst = UnitInstallment::with('unit')->findOrFail($installmentId);
+            $inst = UnitInstallment::with('unit')->lockForUpdate()->findOrFail($installmentId);
 
             $receiptPhotoPath = null;
             if ($receiptPhoto) {
                 $receiptPhotoPath = ImageCompressor::compressAndStore($receiptPhoto, 'installment-receipts');
             }
-
-            $hasReceiptColPayment = Schema::hasColumn('installment_payments', 'receipt_photo_path');
-            $hasReceiptColCashflow = Schema::hasColumn('cashflow_transactions', 'receipt_photo_path');
 
             if ($editingPaymentId) {
                 $pay = InstallmentPayment::findOrFail($editingPaymentId);
@@ -34,7 +30,7 @@ class RecordInstallmentPaymentAction
                     'notes' => $data['payment_notes'] ?? '',
                 ];
 
-                if ($receiptPhotoPath && $hasReceiptColPayment) {
+                if ($receiptPhotoPath) {
                     $payData['receipt_photo_path'] = $receiptPhotoPath;
                 }
 
@@ -50,7 +46,7 @@ class RecordInstallmentPaymentAction
                         'transaction_date' => $data['payment_date'],
                         'description' => 'Setoran Cicilan Pembeli Unit ' . ($inst->unit->code ?? '') . ' (' . ($data['payment_method'] ?? 'Transfer Bank') . ')',
                     ];
-                    if ($receiptPhotoPath && $hasReceiptColCashflow) {
+                    if ($receiptPhotoPath) {
                         $cashData['receipt_photo_path'] = $receiptPhotoPath;
                     }
                     $cashflow->update($cashData);
@@ -78,7 +74,7 @@ class RecordInstallmentPaymentAction
                 'notes' => $data['payment_notes'] ?? '',
                 'created_by' => auth()->id(),
             ];
-            if ($receiptPhotoPath && $hasReceiptColPayment) {
+            if ($receiptPhotoPath) {
                 $createData['receipt_photo_path'] = $receiptPhotoPath;
             }
 
@@ -95,7 +91,7 @@ class RecordInstallmentPaymentAction
                 'reference_id' => $payment->id,
                 'created_by' => auth()->id(),
             ];
-            if ($receiptPhotoPath && $hasReceiptColCashflow) {
+            if ($receiptPhotoPath) {
                 $cashData['receipt_photo_path'] = $receiptPhotoPath;
             }
             CashflowTransaction::create($cashData);

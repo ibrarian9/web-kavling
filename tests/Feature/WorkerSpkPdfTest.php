@@ -124,7 +124,11 @@ test('public guest can verify Surat Perintah Kerja (SPK) via public QR code veri
         'created_by' => $founder->id,
     ]);
 
-    $response = $this->get(route('verify.worker-spk', $payroll->id));
+    $this->get(route('verify.worker-spk', $payroll->id))->assertStatus(404);
+    $response = $this->get(route('verify.worker-spk', [
+        'id' => $payroll->id,
+        't' => \App\Support\VerificationToken::make('worker-spk', $payroll->id),
+    ]));
 
     $response->assertSee('SURAT PERINTAH KERJA (SPK)');
     $response->assertSee('Tukang Slamet');
@@ -252,7 +256,11 @@ test('fasum unit uses manual luas pengerjaan on show page and renders correctly 
     $pdfResponse->assertHeader('content-type', 'application/pdf');
 
     // 3. Check Public QR Verify page renders Fasum info and Pembayaran Kontrak
-    $verifyResponse = $this->get(route('verify.worker-spk', $payroll->id));
+    $this->get(route('verify.worker-spk', $payroll->id))->assertStatus(404);
+    $verifyResponse = $this->get(route('verify.worker-spk', [
+        'id' => $payroll->id,
+        't' => \App\Support\VerificationToken::make('worker-spk', $payroll->id),
+    ]));
     $verifyResponse->assertStatus(200);
     $verifyResponse->assertSee('Objek Fasilitas Umum');
     $verifyResponse->assertSee('Luas Pengerjaan');

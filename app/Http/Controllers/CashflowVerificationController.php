@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CashflowTransaction;
 use App\Models\Project;
 use App\Models\Unit;
+use App\Support\VerificationToken;
 use Illuminate\Http\Request;
 
 class CashflowVerificationController extends Controller
@@ -19,6 +20,12 @@ class CashflowVerificationController extends Controller
         $unitId = $request->query('unit_id');
         $month = $request->query('month');
 
+        VerificationToken::verifyOrAbort(
+            $request,
+            'cashflow',
+            VerificationToken::cashflowIdentifier($viewMode, $projectId, $unitId, $month)
+        );
+
         $query = CashflowTransaction::with(['project', 'creator']);
 
         $project = null;
@@ -32,17 +39,16 @@ class CashflowVerificationController extends Controller
         if ($unitId) {
             $unit = Unit::with('project')->find($unitId);
             if ($unit) {
-                $query->where(function ($q) use ($unit) {
-                    $q->where('description', 'like', '%' . $unit->code . '%');
-                });
+                $query->forUnit($unit);
             }
         }
 
         if ($month) {
             $parts = explode('-', $month);
-            if (count($parts) === 2) {
-                $query->whereYear('transaction_date', $parts[0])
-                      ->whereMonth('transaction_date', $parts[1]);
+            if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1])) {
+                $mStart = \Carbon\Carbon::createFromDate((int) $parts[0], (int) $parts[1], 1)->startOfMonth()->toDateString();
+                $mEnd = \Carbon\Carbon::createFromDate((int) $parts[0], (int) $parts[1], 1)->endOfMonth()->toDateString();
+                $query->whereBetween('transaction_date', [$mStart, $mEnd]);
             }
         }
 

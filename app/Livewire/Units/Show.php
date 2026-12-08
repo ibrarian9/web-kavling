@@ -21,6 +21,7 @@ use App\Models\WorkerUnitPayroll;
 use App\Services\ActivityLogger;
 use App\Services\CascadeDeletionService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -163,14 +164,25 @@ class Show extends Component
             session()->flash('error', 'Akses ditolak.');
             return;
         }
+        $unit = Unit::with('project')->findOrFail($this->unitId);
+        $this->edit_unit_code = strtoupper(trim($this->edit_unit_code));
+
         $this->validate([
-            'edit_unit_code' => 'required|string|max:50',
+            'edit_unit_code' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::unique('units', 'code')
+                    ->where(fn ($q) => $q->where('project_id', $unit->project_id))
+                    ->ignore($unit->id),
+            ],
             'edit_unit_category' => 'required|in:kavling,rumah,infrastruktur',
             'edit_unit_status' => 'required|string',
             'edit_land_area' => 'required|numeric|min:0',
             'edit_excess_cost' => 'nullable|numeric|min:0',
+        ], [
+            'edit_unit_code.unique' => 'Kode unit sudah digunakan pada proyek ini.',
         ]);
-        $unit = Unit::with('project')->findOrFail($this->unitId);
         $landLength = $this->edit_land_length;
         $landWidth = $this->edit_land_width;
         $excessLandArea = 0;
@@ -277,7 +289,7 @@ class Show extends Component
                 $totalCashIn += $unit->installment->down_payment;
                 $totalCashIn += $unit->installment->payments->sum('amount_paid');
             } else {
-                $bookingPaid = $unit->bookings->where('status', '!=', 'cancelled')->sum(fn($b) => (float)$b->booking_amount + (float)$b->dp_amount);
+                $bookingPaid = $unit->bookings->whereIn('status', ['active', 'converted'])->sum(fn($b) => (float)$b->booking_amount + (float)$b->dp_amount);
                 $totalCashIn += $bookingPaid;
             }
         }
@@ -293,9 +305,11 @@ class Show extends Component
                 ->latest('id')
                 ->get();
 
-            $salaryPayments = WorkerSalaryPayment::whereHas('payroll', function($q) use ($unit) {
-                $q->where('unit_id', $unit->id);
-            })->with(['payroll.worker'])->get();
+            $salaryPayments = $unitPayrolls->flatMap(function ($up) {
+                return $up->payments->each(function ($sp) use ($up) {
+                    $sp->setRelation('payroll', $up);
+                });
+            })->values();
 
             $materialPurchases = WeeklyMaterialPurchase::with(['worker', 'pengawas'])
                 ->where('unit_id', $unit->id)
@@ -359,7 +373,10 @@ class Show extends Component
                     'loan_deduction' => 0,
                     'receipt_photo_path' => $mp->receipt_photo_path,
                     'pdf_url' => route('material-purchases.receipt', $mp->id),
-                    'qr_url' => route('verify.material-purchase', $mp->id),
+                    'qr_url' => route('verify.material-purchase', [
+                        'id' => $mp->id,
+                        't' => \App\Support\VerificationToken::make('material-purchase', $mp->id),
+                    ]),
                     'created_at' => $mp->created_at,
                 ]);
             }

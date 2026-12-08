@@ -42,7 +42,7 @@
                 </div>
             </div>
             <div class="mt-2 min-w-0">
-                <p class="text-base sm:text-lg xl:text-2xl font-extrabold text-slate-900 font-mono tracking-tight truncate">{{ \App\Models\Unit::count() }} <span class="text-[10px] sm:text-xs font-normal font-sans text-slate-400">Unit</span></p>
+                <p class="text-base sm:text-lg xl:text-2xl font-extrabold text-slate-900 font-mono tracking-tight truncate">{{ $totalUnitsCount ?? 0 }} <span class="text-[10px] sm:text-xs font-normal font-sans text-slate-400">Unit</span></p>
                 <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Kavling tanah & rumah</p>
             </div>
         </div>
@@ -56,7 +56,7 @@
             </div>
             <div class="mt-2 min-w-0">
                 <p class="text-base sm:text-lg xl:text-2xl font-extrabold text-purple-700 font-mono tracking-tight truncate">
-                    {{ \App\Models\WorkerAssignment::where('status', 'active')->whereNotNull('user_id')->count() }} <span class="text-[10px] sm:text-xs font-normal font-sans text-slate-400">Penugasan</span>
+                    {{ $activePengawasAssignmentsCount ?? 0 }} <span class="text-[10px] sm:text-xs font-normal font-sans text-slate-400">Penugasan</span>
                 </p>
                 <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Pengawas proyek aktif</p>
             </div>

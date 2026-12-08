@@ -166,10 +166,7 @@ test('unauthorized users cannot create or pay debt', function () {
     $this->actingAs($this->pengawas);
 
     Livewire::test(\App\Livewire\Payables\Index::class)
-        ->call('openCreateDebtModal')
-        ->set('debt_creditor_name', 'Hacker Sub-kon')
-        ->set('debt_amount', 50000000)
-        ->call('saveDebt');
+        ->assertStatus(403);
 
     expect(CompanyDebt::where('creditor_name', 'Hacker Sub-kon')->first())->toBeNull();
 });

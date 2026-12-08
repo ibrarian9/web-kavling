@@ -156,7 +156,7 @@
     </x-card>
 @endif
 
-@if($canViewUnitInstallments && isset($manualInvoices) && $manualInvoices->count() > 0)
+@if($canViewUnitInstallments && !auth()->user()->isAdmin() && isset($manualInvoices) && $manualInvoices->count() > 0)
     <x-card padding="p-5" class="mt-4">
         <div class="flex items-center justify-between border-b border-slate-100 pb-2">
             <h3 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
@@ -170,7 +170,7 @@
 
         <div class="space-y-2 text-xs mt-3">
             @foreach($manualInvoices as $inv)
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white border border-slate-200/80 rounded-2xl gap-2 hover:bg-slate-50 transition">
+                <div wire:key="unit-manual-inv-{{ $inv->id }}" class="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white border border-slate-200/80 rounded-2xl gap-2 hover:bg-slate-50 transition">
                     <div>
                         <div class="flex items-center gap-2">
                             <span class="font-extrabold font-mono text-slate-900">{{ $inv->invoice_number }}</span>

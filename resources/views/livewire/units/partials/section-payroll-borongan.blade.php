@@ -20,7 +20,7 @@
 
     <div class="space-y-4 text-xs mt-4">
         @forelse($unitPayrolls as $up)
-            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden transition-all duration-200 hover:border-slate-300">
+            <div wire:key="unit-payroll-{{ $up->id }}" class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden transition-all duration-200 hover:border-slate-300">
                 <!-- Worker Header Bar -->
                 <div class="p-3.5 bg-slate-50/90 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
@@ -96,7 +96,7 @@
                                 Riwayat Pembayaran ({{ $up->payments->count() }}x):
                             </span>
                             @foreach($up->payments->sortByDesc('payment_date')->sortByDesc('id') as $sp)
-                                <div class="flex items-center justify-between gap-2 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-100 text-[11px]">
+                                <div wire:key="unit-payroll-pay-{{ $sp->id }}" class="flex items-center justify-between gap-2 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-100 text-[11px]">
                                     <div class="min-w-0 truncate">
                                         <span class="font-mono font-bold text-slate-700">{{ format_id_date($sp->payment_date) }}</span>
                                         <span class="text-slate-400 mx-1">&bull;</span>

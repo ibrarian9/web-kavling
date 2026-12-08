@@ -123,7 +123,12 @@ test('public guest can verify Surat Perjanjian Jual Beli (SPJB) via public QR co
         'issued_at' => now(),
     ]);
 
-    $response = $this->get(route('verify.spjb', $doc->id));
+    $this->get(route('verify.spjb', $doc->id))->assertStatus(404);
+
+    $response = $this->get(route('verify.spjb', [
+        'id' => $doc->id,
+        't' => \App\Support\VerificationToken::make('spjb', $doc->id),
+    ]));
 
     $response->assertStatus(200);
     $response->assertSee('SURAT PERJANJIAN JUAL BELI (SPJB) SAH');

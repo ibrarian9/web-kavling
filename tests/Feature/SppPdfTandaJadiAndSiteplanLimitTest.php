@@ -79,7 +79,10 @@ test('spp pdf displays Tanda Jadi instead of Invoice', function () {
         'unit' => $unit,
         'project' => $this->project,
         'proposal' => null,
-        'verifyUrl' => route('verify.document', $doc->id),
+        'verifyUrl' => route('verify.document', [
+            'id' => $doc->id,
+            't' => \App\Support\VerificationToken::make('official-document', $doc->id),
+        ]),
         'qrCodeUrl' => 'data:image/svg+xml;base64,dummy',
     ])->render();
 
@@ -90,8 +93,12 @@ test('spp pdf displays Tanda Jadi instead of Invoice', function () {
         ->not->toContain('INVOICE PEMBAYARAN & PEMESANAN PROPERTI')
         ->not->toContain('Keabsahan invoice ini terjamin secara digital');
 
-    // Public verification page test
-    $verifyResponse = $this->get(route('verify.document', $doc->id));
+    // Public verification page test (unsigned rejected, signed passes)
+    $this->get(route('verify.document', $doc->id))->assertStatus(404);
+    $verifyResponse = $this->get(route('verify.document', [
+        'id' => $doc->id,
+        't' => \App\Support\VerificationToken::make('official-document', $doc->id),
+    ]));
     $verifyResponse->assertStatus(200)
         ->assertSee('SURAT TANDA JADI PEMBAYARAN TERVERIFIKASI RESMI & ASLI', false)
         ->assertDontSee('INVOICE PEMBAYARAN TERVERIFIKASI RESMI & ASLI');

@@ -44,7 +44,7 @@
                     $percentPaid = $total > 0 ? min(100, round(($paid / $total) * 100)) : 0;
                 @endphp
 
-                <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
+                <div wire:key="unit-comm-{{ $comm->id }}" class="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
                     <div class="flex items-start justify-between flex-wrap gap-2">
                         <div>
                             <div class="flex items-center gap-2">
@@ -112,7 +112,7 @@
                             <span class="text-[11px] font-extrabold text-slate-700 block mb-1.5 uppercase tracking-wider">Riwayat Cicilan Terbayar ({{ $comm->payments->count() }} Setoran):</span>
                             <div class="space-y-1.5">
                                 @foreach($comm->payments as $p)
-                                    <div class="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-slate-100 text-xs">
+                                    <div wire:key="unit-comm-pay-{{ $p->id }}" class="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-slate-100 text-xs">
                                         <div class="flex items-center gap-2">
                                             <span class="font-semibold text-slate-700">{{ format_id_date($p->payment_date) }}</span>
                                             <span class="text-slate-400">•</span>

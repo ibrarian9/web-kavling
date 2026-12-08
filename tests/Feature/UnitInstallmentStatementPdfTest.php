@@ -93,8 +93,12 @@ test('founder and finance can export unit installment statement PDF', function (
     $response->assertStatus(200);
     $response->assertHeader('content-type', 'application/pdf');
 
-    // Test Public QR Code verification route
-    $publicResponse = $this->get(route('verify.installment-statement', $installment->id));
+    // Test Public QR Code verification route (unsigned rejected, signed passes)
+    $this->get(route('verify.installment-statement', $installment->id))->assertStatus(404);
+    $publicResponse = $this->get(route('verify.installment-statement', [
+        'id' => $installment->id,
+        't' => \App\Support\VerificationToken::make('installment-statement', $installment->id),
+    ]));
     $publicResponse->assertStatus(200)
         ->assertSee('UNIT A-01')
         ->assertSee('Budi Santoso')

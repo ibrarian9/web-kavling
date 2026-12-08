@@ -7,7 +7,7 @@ use App\Models\OfficialDocument;
 use App\Models\UnitRefund;
 use App\Models\WorkerUnitPayroll;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Penomoran surat terpadu lintas seluruh surat resmi perusahaan (SPH, SPP, SPK, SPJB).
@@ -43,35 +43,40 @@ class LetterNumberService
      */
     public static function nextSequenceForYear(int $year): int
     {
+        $dateStart = sprintf('%04d-01-01', $year);
+        $dateEnd = sprintf('%04d-12-31', $year);
+        $dtStart = $dateStart . ' 00:00:00';
+        $dtEnd = $dateEnd . ' 23:59:59';
+
         $offerCount = OfferLetter::query()
-            ->whereYear('letter_date', $year)
+            ->whereBetween('letter_date', [$dateStart, $dateEnd])
             ->count();
 
         $sppCount = OfficialDocument::query()
-            ->where(function ($query) use ($year) {
-                $query->where(function ($sub) use ($year) {
-                    $sub->whereNotNull('issued_at')->whereYear('issued_at', $year);
-                })->orWhere(function ($sub) use ($year) {
-                    $sub->whereNull('issued_at')->whereYear('created_at', $year);
+            ->where(function ($query) use ($dtStart, $dtEnd) {
+                $query->where(function ($sub) use ($dtStart, $dtEnd) {
+                    $sub->whereNotNull('issued_at')->whereBetween('issued_at', [$dtStart, $dtEnd]);
+                })->orWhere(function ($sub) use ($dtStart, $dtEnd) {
+                    $sub->whereNull('issued_at')->whereBetween('created_at', [$dtStart, $dtEnd]);
                 });
             })
             ->count();
 
         $spkCount = WorkerUnitPayroll::query()
-            ->whereYear('created_at', $year)
+            ->whereBetween('created_at', [$dtStart, $dtEnd])
             ->count();
 
-        $refundCount = Schema::hasTable('unit_refunds')
-            ? UnitRefund::query()->whereYear('refund_date', $year)->count()
-            : 0;
+        $refundCount = UnitRefund::query()
+            ->whereBetween('refund_date', [$dateStart, $dateEnd])
+            ->count();
 
         $totalLettersInYear = $offerCount + $sppCount + $spkCount + $refundCount;
 
         $maxSeq = 0;
         $maxSeq = max($maxSeq, self::extractMaxSequence(
             OfferLetter::query()
-                ->where(function ($query) use ($year) {
-                    $query->whereYear('letter_date', $year)
+                ->where(function ($query) use ($year, $dateStart, $dateEnd) {
+                    $query->whereBetween('letter_date', [$dateStart, $dateEnd])
                         ->orWhere('letter_number', 'like', '%/' . $year);
                 })
                 ->pluck('letter_number'),
@@ -80,43 +85,49 @@ class LetterNumberService
 
         $maxSeq = max($maxSeq, self::extractMaxSequence(
             OfficialDocument::query()
-                ->where(function ($query) use ($year) {
-                    $query->where(function ($sub) use ($year) {
-                        $sub->whereNotNull('issued_at')->whereYear('issued_at', $year);
-                    })->orWhere(function ($sub) use ($year) {
-                        $sub->whereNull('issued_at')->whereYear('created_at', $year);
+                ->where(function ($query) use ($year, $dtStart, $dtEnd) {
+                    $query->where(function ($sub) use ($dtStart, $dtEnd) {
+                        $sub->whereNotNull('issued_at')->whereBetween('issued_at', [$dtStart, $dtEnd]);
+                    })->orWhere(function ($sub) use ($dtStart, $dtEnd) {
+                        $sub->whereNull('issued_at')->whereBetween('created_at', [$dtStart, $dtEnd]);
                     })->orWhere('document_number', 'like', '%/' . $year);
                 })
                 ->pluck('document_number'),
             $year
         ));
 
-        if (Schema::hasColumn('worker_unit_payrolls', 'spk_number')) {
-            $maxSeq = max($maxSeq, self::extractMaxSequence(
-                WorkerUnitPayroll::query()
-                    ->whereNotNull('spk_number')
-                    ->where(function ($query) use ($year) {
-                        $query->whereYear('created_at', $year)
-                            ->orWhere('spk_number', 'like', '%/' . $year);
-                    })
-                    ->pluck('spk_number'),
-                $year
-            ));
-        }
+        $maxSeq = max($maxSeq, self::extractMaxSequence(
+            WorkerUnitPayroll::query()
+                ->whereNotNull('spk_number')
+                ->where(function ($query) use ($year, $dtStart, $dtEnd) {
+                    $query->whereBetween('created_at', [$dtStart, $dtEnd])
+                        ->orWhere('spk_number', 'like', '%/' . $year);
+                })
+                ->pluck('spk_number'),
+            $year
+        ));
 
-        if (Schema::hasTable('unit_refunds')) {
-            $maxSeq = max($maxSeq, self::extractMaxSequence(
-                UnitRefund::query()
-                    ->where(function ($query) use ($year) {
-                        $query->whereYear('refund_date', $year)
-                            ->orWhere('refund_number', 'like', '%/' . $year);
-                    })
-                    ->pluck('refund_number'),
-                $year
-            ));
-        }
+        $maxSeq = max($maxSeq, self::extractMaxSequence(
+            UnitRefund::query()
+                ->where(function ($query) use ($year, $dateStart, $dateEnd) {
+                    $query->whereBetween('refund_date', [$dateStart, $dateEnd])
+                        ->orWhere('refund_number', 'like', '%/' . $year);
+                })
+                ->pluck('refund_number'),
+            $year
+        ));
 
         return max($totalLettersInYear, $maxSeq) + 1;
+    }
+
+    /**
+     * Eksekusi pembangkitan + penyimpanan nomor surat di dalam mutex tahunan agar bebas race condition.
+     */
+    public static function withLock($date, callable $callback): mixed
+    {
+        $year = (int) ($date ? Carbon::parse($date) : now())->format('Y');
+
+        return Cache::lock("letter_number_seq_{$year}", 5)->block(5, $callback);
     }
 
     /**
@@ -191,15 +202,11 @@ class LetterNumberService
             return true;
         }
 
-        if (Schema::hasColumn('worker_unit_payrolls', 'spk_number')
-            && WorkerUnitPayroll::where('spk_number', $candidate)->exists()
-        ) {
+        if (WorkerUnitPayroll::where('spk_number', $candidate)->exists()) {
             return true;
         }
 
-        if (Schema::hasTable('unit_refunds')
-            && UnitRefund::where('refund_number', $candidate)->exists()
-        ) {
+        if (UnitRefund::where('refund_number', $candidate)->exists()) {
             return true;
         }
 

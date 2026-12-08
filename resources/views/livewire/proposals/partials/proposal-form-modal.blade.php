@@ -31,7 +31,7 @@
 
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1 uppercase tracking-wider">Usulan Harga Jual / Penawaran (Rp) *</label>
-                    <x-currency-input model="proposed_price" class="input-clean w-full font-bold text-base font-mono text-emerald-700" />
+                    <x-currency-input model="proposed_price.live" class="input-clean w-full font-bold text-base font-mono text-emerald-700" />
                     <p class="text-[10px] text-slate-400 mt-1 font-medium">*Dapat diajukan di bawah HPP untuk kebutuhan penawaran khusus/diskon.</p>
                     @error('proposed_price') <span class="text-rose-500 text-[10px] block mt-1 font-bold">{{ $message }}</span> @enderror
                 </div>

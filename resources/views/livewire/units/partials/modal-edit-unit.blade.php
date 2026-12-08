@@ -78,7 +78,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <x-currency-input 
                             label="Tarif per m² (Rp)" 
-                            model="edit_excess_price_per_sqm" 
+                            model="edit_excess_price_per_sqm.live" 
                             :value="$edit_excess_price_per_sqm"
                             placeholder="1.500.000"
                             badgeColor="amber"

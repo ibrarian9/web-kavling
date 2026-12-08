@@ -42,11 +42,11 @@
         <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
                 <h3 class="font-bold text-slate-900 text-sm">Rincian Transaksi Mutasi Kas Proyek</h3>
-                <span class="text-xs font-mono font-semibold text-slate-500">{{ count($cashflowTransactions) }} Transaksi Recorded</span>
+                <span class="text-xs font-mono font-semibold text-slate-500">{{ $cashflowCount ?? $cashflowTransactions->total() }} Transaksi Recorded</span>
             </div>
 
             <div class="flex items-center gap-2">
-                @if(count($cashflowTransactions) > 0)
+                @if(($cashflowCount ?? $cashflowTransactions->total()) > 0)
                     <x-button variant="pdf" size="sm" href="{{ route('cashflow.export-pdf', ['view_mode' => 'project', 'project_id' => $project->id]) }}" target="_blank" icon="pdf">
                         <span>Lihat PDF Rekap</span>
                     </x-button>
@@ -195,5 +195,11 @@
                 </tbody>
             </table>
         </div>
+
+        @if($cashflowTransactions instanceof \Illuminate\Pagination\LengthAwarePaginator && $cashflowTransactions->hasPages())
+            <div class="p-4 border-t border-slate-100">
+                {{ $cashflowTransactions->links() }}
+            </div>
+        @endif
     </x-card>
 </div>

@@ -6,9 +6,9 @@ use App\Models\DailyActivityReport;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class DailyActivityReportPdfController extends Controller
 {
@@ -17,6 +17,10 @@ class DailyActivityReportPdfController extends Controller
         $user = auth()->user();
         if (!$user) {
             abort(401, 'Silakan login terlebih dahulu.');
+        }
+
+        if (!$user->isAdminOrFounder() && !$user->isSupervisor() && !$user->isMarketing() && !$user->isFinance()) {
+            abort(403, 'Akses ditolak untuk mengunduh laporan aktivitas harian marketing.');
         }
 
         $period = $request->query('period', 'all');
@@ -71,9 +75,15 @@ class DailyActivityReportPdfController extends Controller
             $query->whereBetween('report_date', [$startDate, $endDate]);
             $periodLabel = 'Per Minggu: ' . \Carbon\Carbon::parse($startDate)->format('d/m/Y') . ' s/d ' . \Carbon\Carbon::parse($endDate)->format('d/m/Y');
         } elseif ($period === 'month') {
-            $monthCarbon = \Carbon\Carbon::createFromFormat('Y-m', $monthParam)->startOfMonth();
-            $query->whereYear('report_date', $monthCarbon->year)
-                  ->whereMonth('report_date', $monthCarbon->month);
+            try {
+                $monthCarbon = \Carbon\Carbon::createFromFormat('Y-m', (string) $monthParam)->startOfMonth();
+            } catch (\Throwable $e) {
+                $monthCarbon = now()->startOfMonth();
+            }
+            $query->whereBetween('report_date', [
+                $monthCarbon->copy()->startOfMonth()->toDateString(),
+                $monthCarbon->copy()->endOfMonth()->toDateString(),
+            ]);
             $periodLabel = 'Per Bulan: ' . $monthCarbon->locale('id')->isoFormat('MMMM YYYY');
         } elseif ($request->query('filter_start_date') || $request->query('filter_end_date')) {
             $sDate = $request->query('filter_start_date');
@@ -103,7 +113,7 @@ class DailyActivityReportPdfController extends Controller
 
         // Marketing User Info & Filter Labels
         $staffUser = $userIdParam ? User::find($userIdParam) : null;
-        $staffInfo = $staffUser ? ($staffUser->name . ' (' . ($staffUser->phone_number ?: 'Tanpa HP') . ')') : 'Semua Petugas Marketing';
+        $staffInfo = $staffUser ? ($staffUser->name . ' (' . ($staffUser->phone ?: 'Tanpa HP') . ')') : 'Semua Petugas Marketing';
         $projectInfo = $projectIdParam ? Project::find($projectIdParam)?->name : 'Semua Kawasan Proyek';
         $leadStageLabel = $leadStageParam ? (DailyActivityReport::leadStages()[$leadStageParam] ?? strtoupper($leadStageParam)) : 'Semua Tahap Prospek';
         $leadSourceLabel = $leadSourceParam ? (DailyActivityReport::leadSources()[$leadSourceParam] ?? strtoupper($leadSourceParam)) : 'Semua Sumber Lead';
@@ -143,16 +153,6 @@ class DailyActivityReportPdfController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 }

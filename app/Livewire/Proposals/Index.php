@@ -7,7 +7,9 @@ use App\Models\OfficialDocument;
 use App\Models\PriceProposal;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\LetterNumberService;
 use App\Traits\WithDatePeriodFilter;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -245,17 +247,21 @@ class Index extends Component
             return;
         }
 
-        $proposal = PriceProposal::with(['unit', 'approvals'])->findOrFail((int) $id);
-        $unitCode = $proposal->unit->code ?? 'Unit';
+        $unitCode = DB::transaction(function () use ($id) {
+            $proposal = PriceProposal::with(['unit', 'approvals'])->lockForUpdate()->findOrFail((int) $id);
+            $code = $proposal->unit->code ?? 'Unit';
 
-        if ($proposal->unit && $proposal->unit->status === 'menunggu_persetujuan') {
-            $proposal->unit->update(['status' => 'tersedia']);
-        }
+            if ($proposal->unit && $proposal->unit->status === 'menunggu_persetujuan') {
+                $proposal->unit->update(['status' => 'tersedia']);
+            }
 
-        OfficialDocument::where('price_proposal_id', $proposal->id)->delete();
-        Approval::where('price_proposal_id', $proposal->id)->delete();
+            OfficialDocument::where('price_proposal_id', $proposal->id)->delete();
+            Approval::where('price_proposal_id', $proposal->id)->delete();
 
-        $proposal->delete();
+            $proposal->delete();
+
+            return $code;
+        });
 
         ActivityLogger::log('PROPOSAL_DELETED', "Pengajuan harga unit {$unitCode} (ID #{$id}) telah dihapus oleh " . $user->name);
 
@@ -284,63 +290,85 @@ class Index extends Component
             return;
         }
 
-        $proposal = PriceProposal::with('unit')->findOrFail($this->selectedProposalId);
         $userRole = $user->role;
 
-        // Record or update approval decision
-        Approval::updateOrCreate(
-            [
-                'price_proposal_id' => $proposal->id,
-                'approver_role' => $userRole,
-            ],
-            [
-                'approver_id' => $user->id,
-                'decision' => $this->approval_decision,
-                'notes' => $this->approval_notes,
-                'decided_at' => now(),
-            ]
-        );
+        $outcome = LetterNumberService::withLock(now(), function () use ($user, $userRole) {
+            return DB::transaction(function () use ($user, $userRole) {
+                $proposal = PriceProposal::with(['unit.activeBooking'])->lockForUpdate()->findOrFail($this->selectedProposalId);
+
+                // Record or update approval decision
+                Approval::updateOrCreate(
+                    [
+                        'price_proposal_id' => $proposal->id,
+                        'approver_role' => $userRole,
+                    ],
+                    [
+                        'approver_id' => $user->id,
+                        'decision' => $this->approval_decision,
+                        'notes' => $this->approval_notes,
+                        'decided_at' => now(),
+                    ]
+                );
+
+                // Re-evaluate proposal status
+                if ($this->approval_decision === 'ditolak') {
+                    $proposal->update(['status' => 'ditolak']);
+                    $revertedStatus = $proposal->unit?->activeBooking ? 'booked' : 'tersedia';
+                    if ($proposal->unit) {
+                        $proposal->unit->update(['status' => $revertedStatus]);
+                    }
+
+                    return [
+                        'type' => 'error',
+                        'unit_code' => $proposal->unit->code ?? 'Unit',
+                        'message' => 'Pengajuan harga ditolak oleh ' . ucfirst($userRole) . '. Status unit dikembalikan ke ' . ($revertedStatus === 'booked' ? 'Booked' : 'Tersedia') . '.',
+                    ];
+                }
+
+                if ($user->isAdminOrFounder() || $proposal->isFullyApproved()) {
+                    $proposal->update(['status' => 'disetujui']);
+                    $proposal->unit->update([
+                        'status' => 'disetujui',
+                        'final_selling_price' => $proposal->proposed_price,
+                    ]);
+
+                    // Auto-create OfficialDocument so Marketing gets the PDF immediately upon approval
+                    $existingDoc = OfficialDocument::where('price_proposal_id', $proposal->id)->first();
+                    if (!$existingDoc) {
+                        $docNumber = LetterNumberService::generate(LetterNumberService::CODE_SPP, now());
+                        OfficialDocument::create([
+                            'unit_id' => $proposal->unit_id,
+                            'price_proposal_id' => $proposal->id,
+                            'document_number' => $docNumber,
+                            'buyer_name' => 'Pembeli Unit ' . $proposal->unit->code,
+                            'buyer_contact' => '-',
+                            'buyer_address' => '-',
+                            'issued_by' => auth()->id(),
+                            'issued_at' => now(),
+                        ]);
+                    }
+
+                    return [
+                        'type' => 'success',
+                        'unit_code' => $proposal->unit->code ?? 'Unit',
+                        'message' => 'Pengajuan harga disetujui penuh! Dokumen SPP PDF kini langsung tersedia untuk diunduh.',
+                    ];
+                }
+
+                return [
+                    'type' => 'success',
+                    'unit_code' => $proposal->unit->code ?? 'Unit',
+                    'message' => 'Keputusan ' . ucfirst($userRole) . ' disetujui. Menunggu persetujuan Founder.',
+                ];
+            });
+        });
 
         ActivityLogger::log(
             $this->approval_decision === 'ditolak' ? 'PROPOSAL_REJECTED' : 'PROPOSAL_APPROVED',
-            "Pengajuan harga unit " . ($proposal->unit->code ?? 'Unit') . " (" . ucfirst($this->approval_decision) . ") oleh " . ucfirst($userRole) . " (" . auth()->user()->name . ")."
+            "Pengajuan harga unit " . $outcome['unit_code'] . " (" . ucfirst($this->approval_decision) . ") oleh " . ucfirst($userRole) . " (" . auth()->user()->name . ")."
         );
 
-        // Re-evaluate proposal status
-        if ($this->approval_decision === 'ditolak') {
-            $proposal->update(['status' => 'ditolak']);
-            $proposal->unit->update(['status' => 'ditolak']);
-            session()->flash('error', 'Pengajuan harga ditolak oleh ' . ucfirst($userRole) . '. Unit kembali ke status ditolak.');
-        } else {
-            if ($user->isAdminOrFounder() || $proposal->isFullyApproved()) {
-                $proposal->update(['status' => 'disetujui']);
-                $proposal->unit->update([
-                    'status' => 'disetujui',
-                    'final_selling_price' => $proposal->proposed_price,
-                ]);
-
-                // Auto-create OfficialDocument so Marketing gets the PDF immediately upon approval
-                $existingDoc = OfficialDocument::where('price_proposal_id', $proposal->id)->first();
-                if (!$existingDoc) {
-                    $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
-                    OfficialDocument::create([
-                        'unit_id' => $proposal->unit_id,
-                        'price_proposal_id' => $proposal->id,
-                        'document_number' => $docNumber,
-                        'buyer_name' => 'Pembeli Unit ' . $proposal->unit->code,
-                        'buyer_contact' => '-',
-                        'buyer_address' => '-',
-                        'issued_by' => auth()->id(),
-                        'issued_at' => now(),
-                    ]);
-                }
-
-                session()->flash('success', 'Pengajuan harga disetujui penuh! Dokumen SPP PDF kini langsung tersedia untuk diunduh.');
-            } else {
-                session()->flash('success', 'Keputusan ' . ucfirst($userRole) . ' disetujui. Menunggu persetujuan Founder.');
-            }
-        }
-
+        session()->flash($outcome['type'], $outcome['message']);
         $this->showApprovalModal = false;
     }
 
@@ -372,25 +400,30 @@ class Index extends Component
             'buyer_contact' => 'required|string|max:255',
         ]);
 
-        $proposal = PriceProposal::with('unit.project')->findOrFail($this->doc_proposal_id);
+        [$docNumber, $unitCode] = LetterNumberService::withLock(now(), function () {
+            return DB::transaction(function () {
+                $proposal = PriceProposal::with('unit.project')->lockForUpdate()->findOrFail($this->doc_proposal_id);
+                $docNumber = LetterNumberService::generate(LetterNumberService::CODE_SPP, now());
 
-        $docNumber = \App\Services\LetterNumberService::generate(\App\Services\LetterNumberService::CODE_SPP, now());
+                OfficialDocument::create([
+                    'unit_id' => $proposal->unit_id,
+                    'price_proposal_id' => $proposal->id,
+                    'document_number' => $docNumber,
+                    'buyer_name' => $this->buyer_name,
+                    'buyer_contact' => $this->buyer_contact,
+                    'buyer_address' => $this->buyer_address,
+                    'issued_by' => auth()->id(),
+                    'issued_at' => now(),
+                ]);
 
-        $doc = OfficialDocument::create([
-            'unit_id' => $proposal->unit_id,
-            'price_proposal_id' => $proposal->id,
-            'document_number' => $docNumber,
-            'buyer_name' => $this->buyer_name,
-            'buyer_contact' => $this->buyer_contact,
-            'buyer_address' => $this->buyer_address,
-            'issued_by' => auth()->id(),
-            'issued_at' => now(),
-        ]);
+                // Update unit status to terjual
+                $proposal->unit->update(['status' => 'terjual']);
 
-        // Update unit status to terjual
-        $proposal->unit->update(['status' => 'terjual']);
+                return [$docNumber, $proposal->unit->code ?? 'Unit'];
+            });
+        });
 
-        ActivityLogger::log('OFFICIAL_DOCUMENT_ISSUED', "Surat Pemesanan Properti ({$docNumber}) diterbitkan untuk pembeli {$this->buyer_name} (Unit {$proposal->unit->code}).");
+        ActivityLogger::log('OFFICIAL_DOCUMENT_ISSUED', "Surat Pemesanan Properti ({$docNumber}) diterbitkan untuk pembeli {$this->buyer_name} (Unit {$unitCode}).");
 
         session()->flash('success', 'Surat Pemesanan Properti (' . $docNumber . ') berhasil diterbitkan!');
         $this->showDocModal = false;
@@ -450,13 +483,24 @@ class Index extends Component
 
         $proposals = $query->latest()->paginate(10);
 
+        $proposalStats = PriceProposal::query()
+            ->selectRaw("
+                SUM(CASE WHEN status = 'menunggu' THEN 1 ELSE 0 END) as pending_count,
+                SUM(CASE WHEN status = 'disetujui' THEN 1 ELSE 0 END) as approved_count
+            ")
+            ->first();
+        $pendingProposalsCount = (int) ($proposalStats->pending_count ?? 0);
+        $approvedProposalsCount = (int) ($proposalStats->approved_count ?? 0);
+
         $projects = \App\Models\Project::orderBy('name')->get(['id', 'name']);
         $availableUnits = $this->showCreateModal
-            ? Unit::with('project:id,name')->where('status', 'tersedia')->where('category', '!=', 'infrastruktur')->orderBy('code')->get()
+            ? Unit::with('project:id,name')->whereIn('status', ['tersedia', 'ditolak'])->where('category', '!=', 'infrastruktur')->orderBy('code')->get()
             : collect();
 
         return view('livewire.proposals.index', [
             'proposals' => $proposals,
+            'pendingProposalsCount' => $pendingProposalsCount,
+            'approvedProposalsCount' => $approvedProposalsCount,
             'projects' => $projects,
             'availableUnits' => $availableUnits,
             'datePeriod' => $this->datePeriod,

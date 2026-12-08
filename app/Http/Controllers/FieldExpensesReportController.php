@@ -7,14 +7,19 @@ use App\Models\Unit;
 use App\Models\WeeklyMaterialPurchase;
 use App\Models\WorkerSalaryPayment;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class FieldExpensesReportController extends Controller
 {
     public function exportPdf(Request $request)
     {
+        $user = auth()->user();
+        if (!$user || $user->isAdmin() || $user->isMarketing()) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki izin mengunduh laporan belanja & upah proyek.');
+        }
+
         $projectId = $request->query('project_id');
         $unitId = $request->query('unit_id');
         $categoryFilter = $request->query('category_filter', 'all');
@@ -23,7 +28,26 @@ class FieldExpensesReportController extends Controller
         $startDate = $request->query('start_date');
         $endDate = $request->query('end_date');
 
+        $isPengawas = $user->isPengawasProject();
+        $assignedProjectIds = $isPengawas ? $user->assignedProjectIds() : [];
+        if ($isPengawas) {
+            if ($projectId && !$user->canAccessProject((int) $projectId)) {
+                abort(403, 'Akses ditolak. Proyek ini bukan bagian dari pengawasan Anda.');
+            }
+            if ($unitId) {
+                $requestedUnit = Unit::find($unitId);
+                if (!$requestedUnit || !$user->canAccessProject($requestedUnit->project_id)) {
+                    abort(403, 'Akses ditolak. Unit ini bukan bagian dari proyek pengawasan Anda.');
+                }
+            }
+        }
+
         $salaryQuery = WorkerSalaryPayment::with(['payroll.worker', 'payroll.unit', 'payroll.project']);
+        if ($isPengawas) {
+            $salaryQuery->whereHas('payroll', function ($q) use ($assignedProjectIds) {
+                $q->whereIn('project_id', $assignedProjectIds);
+            });
+        }
         if ($projectId) {
             $salaryQuery->whereHas('payroll', function ($q) use ($projectId) {
                 $q->where('project_id', $projectId);
@@ -44,6 +68,9 @@ class FieldExpensesReportController extends Controller
         }
 
         $materialQuery = WeeklyMaterialPurchase::with(['unit', 'project', 'worker', 'pengawas']);
+        if ($isPengawas) {
+            $materialQuery->whereIn('project_id', $assignedProjectIds);
+        }
         if ($projectId) {
             $materialQuery->where('project_id', $projectId);
         }
@@ -152,30 +179,37 @@ class FieldExpensesReportController extends Controller
     {
         switch ($period) {
             case 'today':
-                return $query->whereDate($column, \Carbon\Carbon::today());
+                return $query->whereBetween($column, [\Carbon\Carbon::today()->toDateString(), \Carbon\Carbon::today()->toDateString()]);
             case 'yesterday':
-                return $query->whereDate($column, \Carbon\Carbon::yesterday());
+                return $query->whereBetween($column, [\Carbon\Carbon::yesterday()->toDateString(), \Carbon\Carbon::yesterday()->toDateString()]);
             case 'this_week':
                 return $query->whereBetween($column, [
                     \Carbon\Carbon::now()->startOfWeek()->toDateString(),
                     \Carbon\Carbon::now()->endOfWeek()->toDateString(),
                 ]);
             case 'this_month':
-                return $query->whereMonth($column, \Carbon\Carbon::now()->month)
-                             ->whereYear($column, \Carbon\Carbon::now()->year);
+                return $query->whereBetween($column, [
+                    \Carbon\Carbon::now()->startOfMonth()->toDateString(),
+                    \Carbon\Carbon::now()->endOfMonth()->toDateString(),
+                ]);
             case 'last_month':
                 $lastMonth = \Carbon\Carbon::now()->subMonth();
-                return $query->whereMonth($column, $lastMonth->month)
-                             ->whereYear($column, $lastMonth->year);
+                return $query->whereBetween($column, [
+                    $lastMonth->copy()->startOfMonth()->toDateString(),
+                    $lastMonth->copy()->endOfMonth()->toDateString(),
+                ]);
             case 'this_year':
-                return $query->whereYear($column, \Carbon\Carbon::now()->year);
+                return $query->whereBetween($column, [
+                    \Carbon\Carbon::now()->startOfYear()->toDateString(),
+                    \Carbon\Carbon::now()->endOfYear()->toDateString(),
+                ]);
             case 'custom':
                 if (!empty($start) && !empty($end)) {
                     return $query->whereBetween($column, [min($start, $end), max($start, $end)]);
                 } elseif (!empty($start)) {
-                    return $query->whereDate($column, '>=', $start);
+                    return $query->where($column, '>=', $start);
                 } elseif (!empty($end)) {
-                    return $query->whereDate($column, '<=', $end);
+                    return $query->where($column, '<=', $end);
                 }
                 return $query;
             default:
@@ -190,16 +224,6 @@ class FieldExpensesReportController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 }

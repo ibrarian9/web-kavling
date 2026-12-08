@@ -16,6 +16,7 @@ use App\Models\ProjectPayment;
 use App\Models\Unit;
 use App\Models\UnitInstallment;
 use App\Traits\WithDatePeriodFilter;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -134,7 +135,7 @@ class Index extends Component
     public function mount(): void
     {
         $user = auth()->user();
-        if ($user?->isAdmin() || $user?->isMarketing()) {
+        if ($user?->isAdmin() || $user?->isMarketing() || $user?->isPengawasProject()) {
             abort(403, 'Akses modul Cicilan & Piutang tidak diizinkan untuk role Anda.');
         }
 
@@ -171,7 +172,7 @@ class Index extends Component
         $this->unit_id = $unitId;
         $unit = Unit::with(['project', 'officialDocument', 'activeProposal', 'activeBooking', 'bookings'])->find($unitId);
         if ($unit) {
-            $booking = $unit->activeBooking ?? $unit->bookings()->latest()->first();
+            $booking = $unit->activeBooking ?? $unit->bookings()->whereIn('status', ['active', 'converted'])->latest()->first();
             
             $basePrice = (float)($unit->final_selling_price ?: ($unit->activeProposal->proposed_price ?? 0));
             if ($basePrice <= 0 && $unit->project) {
@@ -223,6 +224,12 @@ class Index extends Component
 
     public function saveSetup(SetupInstallmentSchemeAction $action): void
     {
+        $user = auth()->user();
+        if (!$user || (!$user->isAdminOrFounder() && !$user->isFinance())) {
+            session()->flash('error', 'Hanya Founder, Supervisor, dan Tim Finance yang berhak mengonfigurasi skema cicilan.');
+            return;
+        }
+
         $this->validate([
             'unit_id' => 'required|exists:units,id',
             'total_price' => 'required|numeric|min:1000',
@@ -295,6 +302,12 @@ class Index extends Component
 
     public function submitPayment(RecordInstallmentPaymentAction $action): void
     {
+        $user = auth()->user();
+        if (!$user || (!$user->isAdminOrFounder() && !$user->isFinance())) {
+            session()->flash('error', 'Hanya Founder, Supervisor, dan Tim Finance yang berhak mencatat setoran cicilan.');
+            return;
+        }
+
         $this->validate([
             'payment_amount' => 'required|numeric|min:1000',
             'payment_date' => 'required|date',
@@ -656,59 +669,124 @@ class Index extends Component
         $currentMonth = now()->month;
         $currentYear = now()->year;
 
-        // Query Unit Installments
-        $query = UnitInstallment::with(['unit.project', 'unit.activeBooking', 'unit.bookings', 'unit.officialDocument', 'officialDocument', 'payments']);
+        $emptyPaginator = fn (string $pageName) => new \Illuminate\Pagination\LengthAwarePaginator(
+            [],
+            0,
+            10,
+            1,
+            [
+                'path' => \Illuminate\Pagination\LengthAwarePaginator::resolveCurrentPath(),
+                'pageName' => $pageName,
+            ]
+        );
 
-        if ($this->search) {
-            $search = $this->search;
-            $query->where(function ($q) use ($search) {
-                $q->whereHas('unit', function ($uq) use ($search) {
-                    $uq->where('code', 'like', "%{$search}%")
-                       ->orWhereHas('project', function ($pq) use ($search) {
-                           $pq->where('name', 'like', "%{$search}%");
-                       })
-                       ->orWhereHas('bookings', function ($bq) use ($search) {
-                           $bq->where('buyer_name', 'like', "%{$search}%");
-                       });
-                })->orWhereHas('officialDocument', function ($dq) use ($search) {
-                    $dq->where('buyer_name', 'like', "%{$search}%");
+        $isUnitTabActive = !$this->standaloneLandMode && $this->activeTab === 'unit_installments';
+        $isLandTabActive = $this->standaloneLandMode || $this->activeTab === 'land_payments';
+
+        // 1. Unit Installments Query & Metrics (only run heavy queries when Tab 1 is active)
+        $unpaidThisMonthCount = 0;
+        $unpaidThisMonthAmount = 0;
+        $paidThisMonthCount = 0;
+        $paidThisMonthAmount = 0;
+        $activeInstallmentsCount = 0;
+        $totalReceivableAmount = 0;
+        $totalCollectedAmount = 0;
+        $totalOutstandingAmount = 0;
+
+        if ($isUnitTabActive) {
+            $query = UnitInstallment::with(['unit.project', 'unit.activeBooking', 'unit.bookings', 'unit.officialDocument', 'officialDocument', 'payments']);
+
+            if ($this->search) {
+                $search = $this->search;
+                $query->where(function ($q) use ($search) {
+                    $q->whereHas('unit', function ($uq) use ($search) {
+                        $uq->where('code', 'like', "%{$search}%")
+                           ->orWhereHas('project', function ($pq) use ($search) {
+                               $pq->where('name', 'like', "%{$search}%");
+                           })
+                           ->orWhereHas('bookings', function ($bq) use ($search) {
+                               $bq->where('buyer_name', 'like', "%{$search}%");
+                           });
+                    })->orWhereHas('officialDocument', function ($dq) use ($search) {
+                        $dq->where('buyer_name', 'like', "%{$search}%");
+                    });
                 });
-            });
-        }
+            }
 
-        if ($this->statusFilter) {
-            $query->where('status', $this->statusFilter);
-        }
+            if ($this->statusFilter) {
+                $query->where('status', $this->statusFilter);
+            }
 
-        if ($this->projectIdFilter) {
-            $query->whereHas('unit', function ($uq) {
-                $uq->where('project_id', $this->projectIdFilter);
-            });
-        }
-
-        if ($this->monthlyFilter === 'unpaid_this_month') {
-            $query->where('status', 'berjalan')
-                ->whereDoesntHave('payments', function ($pq) use ($currentMonth, $currentYear) {
-                    $pq->whereMonth('payment_date', $currentMonth)
-                       ->whereYear('payment_date', $currentYear);
+            if ($this->projectIdFilter) {
+                $query->whereHas('unit', function ($uq) {
+                    $uq->where('project_id', $this->projectIdFilter);
                 });
-        } elseif ($this->monthlyFilter === 'paid_this_month') {
-            $query->whereHas('payments', function ($pq) use ($currentMonth, $currentYear) {
-                $pq->whereMonth('payment_date', $currentMonth)
-                   ->whereYear('payment_date', $currentYear);
-            });
-        } elseif ($this->monthlyFilter === 'lunas') {
-            $query->whereIn('status', ['lunas', 'konversi_cash']);
+            }
+
+            $monthStart = now()->startOfMonth()->toDateString();
+            $monthEnd = now()->endOfMonth()->toDateString();
+
+            if ($this->monthlyFilter === 'unpaid_this_month') {
+                $query->where('status', 'berjalan')
+                    ->whereDoesntHave('payments', function ($pq) use ($monthStart, $monthEnd) {
+                        $pq->whereBetween('payment_date', [$monthStart, $monthEnd]);
+                    });
+            } elseif ($this->monthlyFilter === 'paid_this_month') {
+                $query->whereHas('payments', function ($pq) use ($monthStart, $monthEnd) {
+                    $pq->whereBetween('payment_date', [$monthStart, $monthEnd]);
+                });
+            } elseif ($this->monthlyFilter === 'lunas') {
+                $query->whereIn('status', ['lunas', 'konversi_cash']);
+            }
+
+            if ($this->datePeriod !== 'all') {
+                $this->applyDatePeriodFilter($query, 'start_date', $this->datePeriod, $this->startDate, $this->endDate);
+            }
+
+            $installments = $query->latest()->paginate(10);
+            $totalInstallmentsCount = $installments->total();
+
+            $paymentsAggSub = DB::table('installment_payments')
+                ->selectRaw('unit_installment_id, SUM(amount_paid) as paid_sum')
+                ->groupBy('unit_installment_id');
+
+            $paidThisMonthSub = DB::table('installment_payments')
+                ->select('unit_installment_id')
+                ->whereBetween('payment_date', [$monthStart, $monthEnd])
+                ->distinct();
+
+            $kpiAgg = DB::table('unit_installments as ui')
+                ->leftJoinSub($paymentsAggSub, 'ip_agg', 'ip_agg.unit_installment_id', '=', 'ui.id')
+                ->leftJoinSub($paidThisMonthSub, 'ip_m', 'ip_m.unit_installment_id', '=', 'ui.id')
+                ->whereIn('ui.status', ['berjalan', 'lunas'])
+                ->selectRaw("
+                    COALESCE(SUM(ui.total_price), 0) as total_receivable,
+                    COALESCE(SUM(ui.down_payment + COALESCE(ip_agg.paid_sum, 0)), 0) as total_collected,
+                    COALESCE(SUM(CASE WHEN (ui.total_price - (ui.down_payment + COALESCE(ip_agg.paid_sum, 0))) > 0 THEN (ui.total_price - (ui.down_payment + COALESCE(ip_agg.paid_sum, 0))) ELSE 0 END), 0) as total_outstanding,
+                    SUM(CASE WHEN ui.status = 'berjalan' THEN 1 ELSE 0 END) as active_count,
+                    SUM(CASE WHEN ui.status = 'berjalan' AND ip_m.unit_installment_id IS NOT NULL THEN 1 ELSE 0 END) as paid_month_count,
+                    COALESCE(SUM(CASE WHEN ui.status = 'berjalan' AND ip_m.unit_installment_id IS NOT NULL THEN ui.installment_amount ELSE 0 END), 0) as paid_month_amount,
+                    SUM(CASE WHEN ui.status = 'berjalan' AND ip_m.unit_installment_id IS NULL THEN 1 ELSE 0 END) as unpaid_month_count,
+                    COALESCE(SUM(CASE WHEN ui.status = 'berjalan' AND ip_m.unit_installment_id IS NULL THEN ui.installment_amount ELSE 0 END), 0) as unpaid_month_amount
+                ")
+                ->first();
+
+            $totalReceivableAmount = (float) ($kpiAgg->total_receivable ?? 0);
+            $totalCollectedAmount = (float) ($kpiAgg->total_collected ?? 0);
+            $totalOutstandingAmount = (float) ($kpiAgg->total_outstanding ?? 0);
+            $activeInstallmentsCount = (int) ($kpiAgg->active_count ?? 0);
+            $paidThisMonthCount = (int) ($kpiAgg->paid_month_count ?? 0);
+            $paidThisMonthAmount = (float) ($kpiAgg->paid_month_amount ?? 0);
+            $unpaidThisMonthCount = (int) ($kpiAgg->unpaid_month_count ?? 0);
+            $unpaidThisMonthAmount = (float) ($kpiAgg->unpaid_month_amount ?? 0);
+        } else {
+            $installments = $emptyPaginator('page');
+            $totalInstallmentsCount = $this->standaloneLandMode ? 0 : UnitInstallment::count();
         }
 
-        // Apply Date Period Filter to Unit Installments
-        if ($this->datePeriod !== 'all') {
-            $this->applyDatePeriodFilter($query, 'start_date', $this->datePeriod, $this->startDate, $this->endDate);
-        }
-
-        $installments = $query->latest()->paginate(10);
-
-        $projects = Project::with('payments')->orderBy('name')->get();
+        $projects = $isLandTabActive
+            ? Project::withSum('payments', 'amount_paid')->orderBy('name')->get()
+            : Project::orderBy('name')->get(['id', 'name']);
 
         $eligibleUnits = $this->showSetupModal
             ? Unit::with(['project:id,name', 'activeBooking', 'bookings', 'officialDocument'])
@@ -722,99 +800,77 @@ class Index extends Component
                 ->get()
             : collect();
 
-        // Single-pass Monthly + Total Receivable Metrics (eliminates duplicate UnitInstallment::with('payments') query)
-        $unpaidThisMonthCount = 0;
-        $unpaidThisMonthAmount = 0;
-        $paidThisMonthCount = 0;
-        $paidThisMonthAmount = 0;
-        $totalReceivableAmount = 0;
-        $totalCollectedAmount = 0;
-        $totalOutstandingAmount = 0;
+        // 2. Land Payments Query & Metrics (only run heavy queries when Tab 2 or standalone /land-payments is active)
+        $filteredLandPaymentsTotal = 0.0;
+        $selectedProjectName = null;
+        $totalLandCost = 0.0;
+        $totalLandPaid = 0.0;
+        $totalLandTransactions = 0;
 
-        if (!$this->standaloneLandMode) {
-            $allActiveInstallments = UnitInstallment::with(['payments'])
-                ->whereIn('status', ['berjalan', 'lunas'])
-                ->get();
+        if ($isLandTabActive) {
+            $landQuery = ProjectPayment::with(['project', 'creator']);
 
-            foreach ($allActiveInstallments as $inst) {
-                $totalReceivableAmount += (float)$inst->total_price;
-                $collected = (float)$inst->down_payment + (float)$inst->payments->sum('amount_paid');
-                $totalCollectedAmount += $collected;
-                $totalOutstandingAmount += max(0, (float)$inst->total_price - $collected);
+            if ($this->landSearch) {
+                $ls = $this->landSearch;
+                $landQuery->where(function ($lq) use ($ls) {
+                    $lq->whereHas('project', function ($pq) use ($ls) {
+                        $pq->where('name', 'like', "%{$ls}%")
+                           ->orWhere('location', 'like', "%{$ls}%");
+                    })->orWhere('notes', 'like', "%{$ls}%")
+                      ->orWhere('payment_method', 'like', "%{$ls}%");
+                });
+            }
 
-                if ($inst->status === 'berjalan') {
-                    $hasPaid = $inst->payments->contains(function ($p) use ($currentMonth, $currentYear) {
-                        return $p->payment_date && $p->payment_date->month == $currentMonth && $p->payment_date->year == $currentYear;
-                    });
+            if ($this->landProjectIdFilter) {
+                $landQuery->where('project_id', $this->landProjectIdFilter);
+            }
 
-                    if ($hasPaid) {
-                        $paidThisMonthCount++;
-                        $paidThisMonthAmount += (float)$inst->installment_amount;
-                    } else {
-                        $unpaidThisMonthCount++;
-                        $unpaidThisMonthAmount += (float)$inst->installment_amount;
-                    }
-                }
+            if ($this->landDatePeriod !== 'all') {
+                $this->applyDatePeriodFilter($landQuery, 'payment_date', $this->landDatePeriod, $this->landStartDate, $this->landEndDate);
+            }
+
+            $filteredLandPaymentsTotal = (float) (clone $landQuery)->setEagerLoads([])->sum('amount_paid');
+            $landPayments = $landQuery->latest('payment_date')->paginate(10, ['*'], 'land_page');
+
+            if ($this->landProjectIdFilter) {
+                $selectedProject = $projects->firstWhere('id', (int) $this->landProjectIdFilter) ?? Project::find($this->landProjectIdFilter);
+                $selectedProjectName = $selectedProject?->name;
+                $totalLandCost = $selectedProject ? (float)$selectedProject->total_project_price : 0;
+                $landAgg = ProjectPayment::where('project_id', $this->landProjectIdFilter)
+                    ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(amount_paid), 0) as paid')
+                    ->first();
+                $totalLandPaid = (float) ($landAgg->paid ?? 0);
+                $totalLandTransactions = (int) ($landAgg->cnt ?? 0);
+            } else {
+                $selectedProjectName = null;
+                $totalLandCost = (float) $projects->sum('total_project_price');
+                $landAgg = ProjectPayment::query()
+                    ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(amount_paid), 0) as paid')
+                    ->first();
+                $totalLandPaid = (float) ($landAgg->paid ?? 0);
+                $totalLandTransactions = (int) ($landAgg->cnt ?? 0);
+            }
+        } else {
+            $landPayments = $emptyPaginator('land_page');
+            if (auth()->user()?->canViewLandPrices()) {
+                $totalLandTransactions = ProjectPayment::count();
             }
         }
 
-        // Query Land Payments (Pembayaran Lahan)
-        $landQuery = ProjectPayment::with(['project.payments', 'creator']);
-
-        if ($this->landSearch) {
-            $ls = $this->landSearch;
-            $landQuery->where(function ($lq) use ($ls) {
-                $lq->whereHas('project', function ($pq) use ($ls) {
-                    $pq->where('name', 'like', "%{$ls}%")
-                       ->orWhere('location', 'like', "%{$ls}%");
-                })->orWhere('notes', 'like', "%{$ls}%")
-                  ->orWhere('payment_method', 'like', "%{$ls}%");
-            });
-        }
-
-        if ($this->landProjectIdFilter) {
-            $landQuery->where('project_id', $this->landProjectIdFilter);
-        }
-
-        // Apply Date Period Filter to Land Payments
-        if ($this->landDatePeriod !== 'all') {
-            $this->applyDatePeriodFilter($landQuery, 'payment_date', $this->landDatePeriod, $this->landStartDate, $this->landEndDate);
-        }
-
-        $filteredLandPaymentsTotal = (clone $landQuery)->sum('amount_paid');
-        $landPayments = $landQuery->latest('payment_date')->paginate(10, ['*'], 'land_page');
-
-        // Land Payment Summary Metrics (batched into 1 aggregate query)
-        if ($this->landProjectIdFilter) {
-            $selectedProject = $projects->firstWhere('id', (int) $this->landProjectIdFilter) ?? Project::find($this->landProjectIdFilter);
-            $selectedProjectName = $selectedProject?->name;
-            $totalLandCost = $selectedProject ? (float)$selectedProject->total_project_price : 0;
-            $landAgg = ProjectPayment::where('project_id', $this->landProjectIdFilter)
-                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(amount_paid), 0) as paid')
-                ->first();
-            $totalLandPaid = (float) ($landAgg->paid ?? 0);
-            $totalLandTransactions = (int) ($landAgg->cnt ?? 0);
-        } else {
-            $selectedProjectName = null;
-            $totalLandCost = (float) $projects->sum('total_project_price');
-            $landAgg = ProjectPayment::query()
-                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(amount_paid), 0) as paid')
-                ->first();
-            $totalLandPaid = (float) ($landAgg->paid ?? 0);
-            $totalLandTransactions = (int) ($landAgg->cnt ?? 0);
-        }
         $totalLandProjectCost = $totalLandCost;
         $totalLandRemaining = max(0, $totalLandCost - $totalLandPaid);
         $currentMonthName = now()->locale('id')->isoFormat('MMMM YYYY');
 
         return view('livewire.installments.index', compact(
             'installments',
+            'totalInstallmentsCount',
             'projects',
             'eligibleUnits',
             'unpaidThisMonthCount',
             'unpaidThisMonthAmount',
             'paidThisMonthCount',
             'paidThisMonthAmount',
+            'activeInstallmentsCount',
             'totalReceivableAmount',
             'totalCollectedAmount',
             'totalOutstandingAmount',

@@ -3,9 +3,11 @@
 namespace App\Livewire\Units;
 
 use App\Models\Booking;
+use App\Models\CashflowTransaction;
 use App\Models\Project;
 use App\Models\Unit;
 use App\Models\WorkerAssignment;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use App\Livewire\Traits\WithFileUploadValidation;
 use Livewire\Component;
@@ -332,30 +334,62 @@ class Index extends Component
             'receipt_photo' => 'nullable|image|max:2048',
         ]);
 
-        $unit = Unit::findOrFail($this->bookingUnitId);
-
         $receiptPath = null;
         if ($this->receipt_photo) {
             $receiptPath = $this->receipt_photo->store('receipts/bookings', 'public');
         }
 
-        Booking::create([
-            'project_id' => $unit->project_id,
-            'unit_id' => $unit->id,
-            'buyer_name' => $this->buyer_name,
-            'buyer_phone' => $this->buyer_phone,
-            'booking_type' => 'unit',
-            'booking_amount' => $this->booking_amount,
-            'dp_amount' => 0,
-            'booking_date' => $this->booking_date,
-            'expiry_date' => $this->expiry_date ?: \Carbon\Carbon::parse($this->booking_date)->addDays(14)->toDateString(),
-            'status' => 'active',
-            'notes' => $this->booking_notes,
-            'receipt_photo_path' => $receiptPath,
-            'created_by' => auth()->id(),
-        ]);
+        $result = DB::transaction(function () use ($receiptPath) {
+            $unit = Unit::lockForUpdate()->findOrFail($this->bookingUnitId);
 
-        $unit->update(['status' => 'booked']);
+            if (in_array($unit->status, ['terjual', 'converted', 'lunas', 'infrastruktur'], true) || $unit->category === 'infrastruktur') {
+                return ['blocked' => true, 'unit' => $unit];
+            }
+
+            $booking = Booking::create([
+                'project_id' => $unit->project_id,
+                'unit_id' => $unit->id,
+                'buyer_name' => $this->buyer_name,
+                'buyer_phone' => $this->buyer_phone,
+                'booking_type' => 'unit',
+                'booking_amount' => $this->booking_amount,
+                'dp_amount' => 0,
+                'booking_date' => $this->booking_date,
+                'expiry_date' => $this->expiry_date ?: \Carbon\Carbon::parse($this->booking_date)->addDays(14)->toDateString(),
+                'status' => 'active',
+                'notes' => $this->booking_notes,
+                'receipt_photo_path' => $receiptPath,
+                'created_by' => auth()->id(),
+            ]);
+
+            if ((float) $this->booking_amount > 0) {
+                CashflowTransaction::create([
+                    'project_id' => $unit->project_id,
+                    'unit_id' => $unit->id,
+                    'type' => 'masuk',
+                    'category' => 'penjualan_unit',
+                    'amount' => $this->booking_amount,
+                    'transaction_date' => $this->booking_date,
+                    'description' => "Kas Masuk Tanda Jadi / Booking Fee dari {$this->buyer_name} (Unit {$unit->code})",
+                    'reference_type' => Booking::class,
+                    'reference_id' => $booking->id,
+                    'receipt_photo_path' => $receiptPath,
+                    'created_by' => auth()->id(),
+                ]);
+            }
+
+            $unit->update(['status' => 'booked']);
+
+            return ['blocked' => false, 'unit' => $unit];
+        });
+
+        if ($result['blocked']) {
+            session()->flash('error', 'Unit ini tidak dapat dibooking karena sudah berstatus terjual/lunas atau fasilitas umum.');
+            $this->showBookingModal = false;
+            return;
+        }
+
+        $unit = $result['unit'];
 
         \App\Services\ActivityLogger::log('BOOKING_CREATED', "Booking fee unit {$unit->code} atas nama {$this->buyer_name} tercatat di sistem.");
 
@@ -406,7 +440,7 @@ class Index extends Component
                 COUNT(*) as total_count,
                 SUM(CASE WHEN status = 'tersedia' THEN 1 ELSE 0 END) as available_count,
                 SUM(CASE WHEN status IN ('booked', 'menunggu_persetujuan') THEN 1 ELSE 0 END) as booked_count,
-                SUM(CASE WHEN status IN ('disetujui', 'terjual', 'converted') THEN 1 ELSE 0 END) as sold_count
+                SUM(CASE WHEN status IN ('disetujui', 'terjual', 'converted', 'lunas') THEN 1 ELSE 0 END) as sold_count
             ")
             ->first();
         $totalUnitsCount = (int) ($unitStatsRow->total_count ?? 0);
@@ -414,23 +448,40 @@ class Index extends Component
         $bookedUnitsCount = (int) ($unitStatsRow->booked_count ?? 0);
         $soldUnitsCount = (int) ($unitStatsRow->sold_count ?? 0);
 
-        // Main Query with Status Filter & Relations
-        $query = (clone $baseStatsQuery)->with([
+        $isMarketing = $user && $user->isMarketing();
+        $canSeeSales = $user ? $user->canViewSalesPrices() : false;
+        $canViewGlobalExpenses = $user ? $user->canViewUnitExpenses() : false;
+        $needsExpenses = $canViewGlobalExpenses || $isMarketing;
+
+        // Main Query with Status Filter & Role-Scoped Relations
+        $eagerLoads = [
             'project',
             'creator',
             'activeAssignments.worker',
-            'installment.payments',
-            'officialDocument.proposal',
-            'proposals',
-            'activeBooking',
-            'bookings',
-            'materialPurchases',
-            'payrolls.payments',
-        ]);
+        ];
+        if ($canSeeSales) {
+            array_push(
+                $eagerLoads,
+                'installment.payments',
+                'officialDocument.proposal',
+                'proposals',
+                'activeBooking',
+                'bookings'
+            );
+        }
+        if ($needsExpenses) {
+            $eagerLoads[] = 'payrolls.payments';
+        }
+
+        $query = (clone $baseStatsQuery)->with($eagerLoads);
+        if ($needsExpenses) {
+            $query->withSum('materialPurchases', 'total_price')
+                ->withCount(['materialPurchases', 'payrolls']);
+        }
 
         if ($this->status_filter) {
             if ($this->status_filter === 'terjual') {
-                $query->whereIn('status', ['terjual', 'disetujui', 'converted']);
+                $query->whereIn('status', ['terjual', 'disetujui', 'converted', 'lunas']);
             } elseif ($this->status_filter === 'booked') {
                 $query->whereIn('status', ['booked', 'menunggu_persetujuan']);
             } elseif ($this->status_filter === 'infrastruktur') {
@@ -455,20 +506,18 @@ class Index extends Component
             $projects = Project::where('status', 'aktif')->get(['id', 'name', 'status', 'standard_land_area', 'base_price', 'excess_price_per_sqm']);
         }
 
-        $isMarketing = $user && $user->isMarketing();
         $dealtUnitIds = $isMarketing ? $user->dealtUnitIds() : [];
-        $canViewGlobalExpenses = $user ? $user->canViewUnitExpenses() : false;
 
         $unitPaymentsData = [];
         $unitExpensesData = [];
         foreach ($units as $unit) {
-            $canSeeUnitInstallments = !$isMarketing || in_array($unit->id, $dealtUnitIds, true);
+            $canSeeUnitInstallments = $canSeeSales && (!$isMarketing || in_array($unit->id, $dealtUnitIds, true));
             $canSeeUnitExpenses = $canViewGlobalExpenses || ($isMarketing && in_array($unit->id, $dealtUnitIds, true));
 
             if ($canSeeUnitInstallments) {
                 $dealPrice = 0;
                 $paidAmount = 0;
-                $isSold = in_array($unit->status, ['disetujui', 'booked', 'terjual', 'converted']);
+                $isSold = in_array($unit->status, ['disetujui', 'booked', 'terjual', 'converted', 'lunas']);
 
                 if ($unit->installment) {
                     $dealPrice = (float)$unit->installment->total_price;
@@ -481,14 +530,18 @@ class Index extends Component
                     $dealPrice = (float)$prop->proposed_price;
                 }
 
-                $booking = $unit->activeBooking ?? $unit->bookings->first();
+                $booking = $unit->activeBooking ?? $unit->bookings->whereIn('status', ['active', 'converted'])->sortByDesc('id')->first();
                 if ($booking) {
                     if (!$unit->installment) {
                         if ($dealPrice <= 0) {
                             $dealPrice = (float)($booking->total_price ?? $booking->booking_amount);
                         }
-                        $paidAmount = (float)$booking->booking_amount + (float)$booking->dp_amount;
+                        $paidAmount = max((float) $booking->dp_amount, (float) $booking->booking_amount);
                     }
+                }
+
+                if (!$isSold) {
+                    $paidAmount = 0;
                 }
 
                 $remainingAmount = max(0, $dealPrice - $paidAmount);
@@ -509,12 +562,12 @@ class Index extends Component
             }
 
             if ($canSeeUnitExpenses) {
-                // Realisasi Biaya Unit (Belanja Material + Gaji Terbayar)
-                $matCost = (float) $unit->materialPurchases->sum('total_price');
+                // Realisasi Biaya Unit (Belanja Material via SQL aggregate + Gaji Terbayar)
+                $matCost = (float) ($unit->material_purchases_sum_total_price ?? 0);
                 $salaryCost = (float) $unit->payrolls->sum(fn($p) => (float)$p->payments->sum('amount_paid'));
                 $contractCost = (float) $unit->payrolls->sum('agreed_salary');
                 $realizedCost = $matCost + $salaryCost;
-                $hasExpenses = ($matCost > 0 || $salaryCost > 0 || $contractCost > 0 || $unit->materialPurchases->isNotEmpty() || $unit->payrolls->isNotEmpty());
+                $hasExpenses = ($matCost > 0 || $salaryCost > 0 || $contractCost > 0 || ((int) ($unit->material_purchases_count ?? 0) > 0) || $unit->payrolls->isNotEmpty());
 
                 $unitExpensesData[$unit->id] = [
                     'has_expenses' => $hasExpenses,

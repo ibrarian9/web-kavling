@@ -41,7 +41,7 @@
                     <div>
                         <x-currency-input 
                             label="Total Harga Jual (Rp)" 
-                            model="total_price" 
+                            model="total_price.live" 
                             :value="$total_price"
                             placeholder="0" 
                             required 
@@ -50,7 +50,7 @@
                     <div>
                         <x-currency-input 
                             label="Total DP Kesepakatan (Rp)" 
-                            model="down_payment" 
+                            model="down_payment.live" 
                             :value="$down_payment"
                             placeholder="0" 
                             badgeColor="emerald"
@@ -63,7 +63,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1 text-xs uppercase tracking-wider">Jumlah Bulan Termin <span class="text-rose-500">*</span></label>
-                        <input type="number" wire:model.live="installment_count" min="1" max="120" class="input-clean w-full font-bold text-xs sm:text-sm">
+                        <input type="number" wire:model.live.debounce.350ms="installment_count" min="1" max="120" class="input-clean w-full font-bold text-xs sm:text-sm">
                     </div>
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1 text-xs uppercase tracking-wider">Mulai Tanggal <span class="text-rose-500">*</span></label>

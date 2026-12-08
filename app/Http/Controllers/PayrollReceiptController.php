@@ -4,19 +4,28 @@ namespace App\Http\Controllers;
 
 use App\Models\WorkerSalaryPayment;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class PayrollReceiptController extends Controller
 {
     public function streamReceipt(string $uuid)
     {
+        $user = auth()->user();
+        if (!$user || !$user->canViewWorkerWages()) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki hak akses melihat resi upah pekerja.');
+        }
+
         $payment = WorkerSalaryPayment::with([
             'payroll.worker',
             'payroll.project',
             'payroll.unit',
             'creator'
         ])->where('uuid', $uuid)->firstOrFail();
+
+        if ($user->isPengawasProject() && !$user->canAccessProject($payment->payroll?->project_id)) {
+            abort(403, 'Akses ditolak. Resi upah pekerja ini bukan bagian dari proyek pengawasan Anda.');
+        }
 
         $payroll = $payment->payroll;
         $worker = $payroll->worker;
@@ -71,18 +80,7 @@ class PayrollReceiptController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        try {
-            $remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($url);
-            $pngContent = @file_get_contents($remoteUrl);
-            if ($pngContent) {
-                return 'data:image/png;base64,' . base64_encode($pngContent);
-            }
-        } catch (\Throwable $e) {
-            // Fallback to local SVG
-        }
-
-        $svg = QrCode::size(150)->margin(1)->generate($url);
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     private function terbilang($number)

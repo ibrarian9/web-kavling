@@ -24,38 +24,41 @@ use Illuminate\Support\Facades\Route;
 
 // Guest Routes
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-Route::post('/login', [AuthController::class, 'login']);
-Route::get('/switch-role/{role}', [AuthController::class, 'switchRole'])->name('switch-role');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 // Redirect root to dashboard or login
 Route::get('/', function () {
     return redirect()->route('dashboard');
 });
 
-// Public Guest Verification Routes (Scan QR Code without login)
-Route::get('/verify-receipt/{id}', [ReceiptVerificationController::class, 'verify'])->name('verify.receipt');
-Route::get('/verify-document/{id}', [DocumentVerificationController::class, 'verify'])->name('verify.document');
-Route::get('/verify-payroll/{uuid}', [PayrollVerificationController::class, 'verify'])->name('verify.payroll');
-Route::get('/verify-land-payment/{uuid}', [LandPaymentReceiptController::class, 'verify'])->name('verify.land-payment');
-Route::get('/verify-cashflow', [\App\Http\Controllers\CashflowVerificationController::class, 'verify'])->name('verify.cashflow');
-Route::get('/verify-installment/{uuid}', [\App\Http\Controllers\InstallmentInvoiceController::class, 'verify'])->name('verify.installment');
-Route::get('/verify-installment-statement/{id}', [\App\Http\Controllers\InstallmentInvoiceController::class, 'verifyStatement'])->name('verify.installment-statement');
-Route::get('/verify-manual-invoice/{uuid}', [\App\Http\Controllers\ManualInvoiceController::class, 'verify'])->name('verify.manual-invoice');
-Route::get('/verify-material-purchase/{id}', [\App\Http\Controllers\MaterialPurchaseReceiptController::class, 'verify'])->name('verify.material-purchase');
-Route::get('/verify-unit-expenses/{id}', [\App\Http\Controllers\UnitExpensesReportController::class, 'verify'])->name('verify.unit-expenses');
-Route::get('/verify-field-expenses', [\App\Http\Controllers\FieldExpensesReportController::class, 'verify'])->name('verify.field-expenses');
-Route::get('/verify-project-land-payments/{id}', [\App\Http\Controllers\ProjectReportController::class, 'verifyLandPayments'])->name('verify.project-land-payments');
-Route::get('/verify-project-sales-profit/{id}', [\App\Http\Controllers\ProjectReportController::class, 'verifySalesProfit'])->name('verify.project-sales-profit');
-Route::get('/verify-spjb/{id}', [DocumentPdfController::class, 'verifySpjb'])->name('verify.spjb');
-Route::get('/verify-worker-spk/{id}', [\App\Http\Controllers\WorkerSpkController::class, 'verify'])->name('verify.worker-spk');
-Route::get('/verify-offer-letter/{uuid}', [\App\Http\Controllers\OfferLetterPdfController::class, 'verify'])->name('verify.offer-letter');
-Route::get('/verify-unit-refund/{uuid}', [\App\Http\Controllers\UnitRefundPdfController::class, 'verify'])->name('verify.unit-refund');
-Route::get('/verify-employee-salary/{uuid}', [\App\Http\Controllers\EmployeeSalarySlipController::class, 'verify'])->name('verify.employee-salary');
-Route::get('/verify-payment-receipt/{type}/{id}', [\App\Http\Controllers\PaymentReceiptController::class, 'verify'])->name('verify.payment-receipt');
+// Public Guest Verification Routes (Scan QR Code without login, rate-limited)
+Route::middleware('throttle:public-verify')->group(function () {
+    Route::get('/verify-receipt/{id}', [ReceiptVerificationController::class, 'verify'])->name('verify.receipt');
+    Route::get('/verify-document/{id}', [DocumentVerificationController::class, 'verify'])->name('verify.document');
+    Route::get('/verify-payroll/{uuid}', [PayrollVerificationController::class, 'verify'])->name('verify.payroll');
+    Route::get('/verify-land-payment/{uuid}', [LandPaymentReceiptController::class, 'verify'])->name('verify.land-payment');
+    Route::get('/verify-cashflow', [\App\Http\Controllers\CashflowVerificationController::class, 'verify'])->name('verify.cashflow');
+    Route::get('/verify-installment/{uuid}', [\App\Http\Controllers\InstallmentInvoiceController::class, 'verify'])->name('verify.installment');
+    Route::get('/verify-installment-statement/{id}', [\App\Http\Controllers\InstallmentInvoiceController::class, 'verifyStatement'])->name('verify.installment-statement');
+    Route::get('/verify-unpaid-installments', [\App\Http\Controllers\UnpaidInstallmentReportController::class, 'verify'])->name('verify.unpaid-installments');
+    Route::get('/verify-manual-invoice/{uuid}', [\App\Http\Controllers\ManualInvoiceController::class, 'verify'])->name('verify.manual-invoice');
+    Route::get('/verify-material-purchase/{id}', [\App\Http\Controllers\MaterialPurchaseReceiptController::class, 'verify'])->name('verify.material-purchase');
+    Route::get('/verify-unit-expenses/{id}', [\App\Http\Controllers\UnitExpensesReportController::class, 'verify'])->name('verify.unit-expenses');
+    Route::get('/verify-field-expenses', [\App\Http\Controllers\FieldExpensesReportController::class, 'verify'])->name('verify.field-expenses');
+    Route::get('/verify-project-land-payments/{id}', [\App\Http\Controllers\ProjectReportController::class, 'verifyLandPayments'])->name('verify.project-land-payments');
+    Route::get('/verify-project-sales-profit/{id}', [\App\Http\Controllers\ProjectReportController::class, 'verifySalesProfit'])->name('verify.project-sales-profit');
+    Route::get('/verify-spjb/{id}', [DocumentPdfController::class, 'verifySpjb'])->name('verify.spjb');
+    Route::get('/verify-worker-spk/{id}', [\App\Http\Controllers\WorkerSpkController::class, 'verify'])->name('verify.worker-spk');
+    Route::get('/verify-offer-letter/{uuid}', [\App\Http\Controllers\OfferLetterPdfController::class, 'verify'])->name('verify.offer-letter');
+    Route::get('/verify-unit-refund/{uuid}', [\App\Http\Controllers\UnitRefundPdfController::class, 'verify'])->name('verify.unit-refund');
+    Route::get('/verify-employee-salary/{uuid}', [\App\Http\Controllers\EmployeeSalarySlipController::class, 'verify'])->name('verify.employee-salary');
+    Route::get('/verify-payment-receipt/{type}/{id}', [\App\Http\Controllers\PaymentReceiptController::class, 'verify'])->name('verify.payment-receipt');
+});
 
 // Authenticated Routes
 Route::middleware(['auth', \App\Http\Middleware\EnsureUserIsActive::class])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('/switch-role/{role}', [AuthController::class, 'switchRole'])->name('switch-role');
 
     Route::get('/dashboard', Dashboard::class)->name('dashboard');
     Route::get('/profile', \App\Livewire\Profile\Index::class)->name('profile.index');
@@ -105,7 +108,6 @@ Route::middleware(['auth', \App\Http\Middleware\EnsureUserIsActive::class])->gro
     Route::get('/land-payments', InstallmentsIndex::class)->name('land-payments.index');
     Route::get('/installments/{id}/statement-pdf', [\App\Http\Controllers\InstallmentInvoiceController::class, 'streamStatementPdf'])->name('installments.unit-statement-pdf');
     Route::get('/installments/unpaid-pdf', [\App\Http\Controllers\UnpaidInstallmentReportController::class, 'exportPdf'])->name('installments.unpaid-pdf');
-    Route::get('/verify-unpaid-installments', [\App\Http\Controllers\UnpaidInstallmentReportController::class, 'verify'])->name('verify.unpaid-installments');
     Route::get('/cashflow', CashflowIndex::class)->name('cashflow.index');
     Route::get('/cashflow/export-pdf', [\App\Http\Controllers\CashflowReportController::class, 'exportPdf'])->name('cashflow.export-pdf');
     Route::get('/cashflow/export-excel', [\App\Http\Controllers\CashflowReportController::class, 'exportExcel'])->name('cashflow.export-excel');

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $title ?? 'Dashboard' }} - SIM Proyek Properti & Keuangan</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts" defer></script>
     @livewireStyles
     <style>
         /* Top SPA Loading Progress Bar Style */
@@ -31,6 +31,8 @@
           isOpen(key) {
               return this.openSections[key] === undefined ? true : !!this.openSections[key];
           },
+          _onNavigating: null,
+          _onNavigated: null,
           init() {
               if (window.innerWidth >= 1024 && localStorage.getItem('sidebar_expanded') === null) {
                   this.sidebarExpanded = true;
@@ -48,17 +50,23 @@
 
               restoreNavScroll();
 
-              document.addEventListener('livewire:navigating', () => {
+              this._onNavigating = () => {
                   const nav = document.getElementById('desktop-sidebar-nav');
                   if (nav) {
                       sessionStorage.setItem('sidebar_nav_scroll', nav.scrollTop);
                   }
-              });
-
-              document.addEventListener('livewire:navigated', () => {
+              };
+              this._onNavigated = () => {
                   this.syncActiveSection();
                   restoreNavScroll();
-              });
+              };
+
+              document.addEventListener('livewire:navigating', this._onNavigating);
+              document.addEventListener('livewire:navigated', this._onNavigated);
+          },
+          destroy() {
+              if (this._onNavigating) document.removeEventListener('livewire:navigating', this._onNavigating);
+              if (this._onNavigated) document.removeEventListener('livewire:navigated', this._onNavigated);
           },
           syncActiveSection() {
               const path = window.location.pathname;

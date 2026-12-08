@@ -10,7 +10,6 @@ use App\Services\ActivityLogger;
 use App\Services\ImageCompressor;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 trait HasUnitInstallments
 {
@@ -146,14 +145,13 @@ trait HasUnitInstallments
             $receiptPhotoPath = ImageCompressor::compressAndStore($this->installment_payment_receipt_photo, 'installment-receipts');
         }
 
-        $hasReceiptColPayment = Schema::hasColumn('installment_payments', 'receipt_photo_path');
-        $hasReceiptColCashflow = Schema::hasColumn('cashflow_transactions', 'receipt_photo_path');
         $amountFormatted = number_format($this->installment_payment_amount, 0, ',', '.');
         $userName = $user->name ?? 'User';
 
         if ($this->editingInstallmentPaymentId) {
             $pay = InstallmentPayment::findOrFail($this->editingInstallmentPaymentId);
-            DB::transaction(function () use ($unit, $inst, $pay, $receiptPhotoPath, $hasReceiptColPayment, $hasReceiptColCashflow) {
+            DB::transaction(function () use ($unit, $inst, $pay, $receiptPhotoPath) {
+                $lockedInst = UnitInstallment::lockForUpdate()->findOrFail($inst->id);
                 $payData = [
                     'payment_date' => $this->installment_payment_date,
                     'amount_paid' => $this->installment_payment_amount,
@@ -161,7 +159,7 @@ trait HasUnitInstallments
                     'notes' => $this->installment_payment_notes,
                 ];
 
-                if ($receiptPhotoPath && $hasReceiptColPayment) {
+                if ($receiptPhotoPath) {
                     $payData['receipt_photo_path'] = $receiptPhotoPath;
                 }
 
@@ -177,15 +175,15 @@ trait HasUnitInstallments
                         'transaction_date' => $this->installment_payment_date,
                         'description' => 'Setoran Cicilan Pembeli Unit ' . $unit->code . ' (' . $this->installment_payment_method . ')',
                     ];
-                    if ($receiptPhotoPath && $hasReceiptColCashflow) {
+                    if ($receiptPhotoPath) {
                         $cashData['receipt_photo_path'] = $receiptPhotoPath;
                     }
                     $cashflow->update($cashData);
                 }
 
-                $totalPaid = $inst->down_payment + $inst->payments()->sum('amount_paid');
-                $status = ($totalPaid >= $inst->total_price) ? 'lunas' : 'berjalan';
-                $inst->update(['status' => $status]);
+                $totalPaid = (float) $lockedInst->down_payment + (float) $lockedInst->payments()->sum('amount_paid');
+                $status = ($totalPaid >= (float) $lockedInst->total_price) ? 'lunas' : 'berjalan';
+                $lockedInst->update(['status' => $status]);
             });
 
             ActivityLogger::log(
@@ -195,16 +193,17 @@ trait HasUnitInstallments
 
             session()->flash('success', 'Setoran cicilan pembeli berhasil diperbarui!');
         } else {
-            DB::transaction(function () use ($unit, $inst, $receiptPhotoPath, $hasReceiptColPayment, $hasReceiptColCashflow) {
+            DB::transaction(function () use ($unit, $inst, $receiptPhotoPath) {
+                $lockedInst = UnitInstallment::lockForUpdate()->findOrFail($inst->id);
                 $createData = [
-                    'unit_installment_id' => $inst->id,
+                    'unit_installment_id' => $lockedInst->id,
                     'payment_date' => $this->installment_payment_date,
                     'amount_paid' => $this->installment_payment_amount,
                     'payment_method' => $this->installment_payment_method,
                     'notes' => $this->installment_payment_notes,
                     'created_by' => Auth::id(),
                 ];
-                if ($receiptPhotoPath && $hasReceiptColPayment) {
+                if ($receiptPhotoPath) {
                     $createData['receipt_photo_path'] = $receiptPhotoPath;
                 }
 
@@ -221,14 +220,14 @@ trait HasUnitInstallments
                     'reference_id' => $payment->id,
                     'created_by' => Auth::id(),
                 ];
-                if ($receiptPhotoPath && $hasReceiptColCashflow) {
+                if ($receiptPhotoPath) {
                     $cashData['receipt_photo_path'] = $receiptPhotoPath;
                 }
                 CashflowTransaction::create($cashData);
 
-                $totalPaid = $inst->down_payment + $inst->payments()->sum('amount_paid');
-                if ($totalPaid >= $inst->total_price) {
-                    $inst->update(['status' => 'lunas']);
+                $totalPaid = (float) $lockedInst->down_payment + (float) $lockedInst->payments()->sum('amount_paid');
+                if ($totalPaid >= (float) $lockedInst->total_price) {
+                    $lockedInst->update(['status' => 'lunas']);
                 }
             });
 
@@ -288,35 +287,18 @@ trait HasUnitInstallments
             return;
         }
 
-        DB::transaction(function () use ($unit, $inst) {
-            if ($this->cash_payment_amount > 0) {
-                InstallmentPayment::create([
-                    'unit_installment_id' => $inst->id,
-                    'payment_date' => $this->cash_payment_date,
-                    'amount_paid' => $this->cash_payment_amount,
-                    'payment_method' => $this->cash_payment_method,
-                    'notes' => '[Pelunasan Cash - Pembatalan Skema Cicilan] ' . $this->cash_notes,
-                    'created_by' => Auth::id(),
-                ]);
+        if ($inst->status === 'konversi_cash') {
+            session()->flash('error', 'Skema cicilan unit ini sudah dikonversi ke Cash sebelumnya.');
+            $this->showConvertToCashModal = false;
+            return;
+        }
 
-                CashflowTransaction::create([
-                    'project_id' => $unit->project_id,
-                    'type' => 'masuk',
-                    'category' => 'pembayaran_cicilan_pembeli',
-                    'amount' => $this->cash_payment_amount,
-                    'transaction_date' => $this->cash_payment_date,
-                    'description' => 'Pelunasan Cash (Pembatalan Skema Cicilan) Unit ' . $unit->code . ' (' . $this->cash_payment_method . ')',
-                    'reference_type' => UnitInstallment::class,
-                    'reference_id' => $inst->id,
-                    'created_by' => Auth::id(),
-                ]);
-            }
-
-            $inst->update(['status' => 'konversi_cash']);
-            $unit->update(['status' => 'lunas']);
-
-            ActivityLogger::log('CANCEL_INSTALLMENT_TO_CASH', "Founder/Accounting membatalkan skema cicilan Unit {$unit->code} dan menggantinya ke Pelunasan Cash Lunas sebesar Rp " . number_format($this->cash_payment_amount, 0, ',', '.'));
-        });
+        app(\App\Actions\Installments\ConvertInstallmentToCashAction::class)->execute($inst->id, [
+            'cash_payment_amount' => $this->cash_payment_amount,
+            'cash_payment_date' => $this->cash_payment_date,
+            'cash_payment_method' => $this->cash_payment_method,
+            'cash_notes' => $this->cash_notes,
+        ]);
 
         session()->flash('success', 'Skema cicilan unit ' . $unit->code . ' berhasil dibatalkan dan dialihkan ke Pelunasan Cash Lunas!');
         $this->showConvertToCashModal = false;
@@ -353,6 +335,21 @@ trait HasUnitInstallments
         $this->showSetupInstallmentModal = true;
     }
 
+    public function updatedSetupTotalPrice(): void
+    {
+        $this->calculateMonthlyInstallment();
+    }
+
+    public function updatedSetupDownPayment(): void
+    {
+        $this->calculateMonthlyInstallment();
+    }
+
+    public function updatedSetupInstallmentCount(): void
+    {
+        $this->calculateMonthlyInstallment();
+    }
+
     public function calculateMonthlyInstallment(): void
     {
         $rem = max(0, (float)$this->setup_total_price - (float)$this->setup_down_payment);
@@ -376,13 +373,18 @@ trait HasUnitInstallments
         $unit = Unit::with(['officialDocument', 'installment.payments', 'activeBooking'])->findOrFail($this->unitId);
 
         DB::transaction(function () use ($unit) {
-            if ($unit->installment) {
+            $lockedUnit = Unit::with(['officialDocument', 'installment.payments', 'activeBooking'])->lockForUpdate()->findOrFail($unit->id);
+            $booking = $lockedUnit->activeBooking;
+            $alreadyPaid = $booking ? max((float) $booking->dp_amount, (float) $booking->booking_amount) : 0.0;
+            $netDpCashflow = max(0.0, (float) $this->setup_down_payment - $alreadyPaid);
+
+            if ($lockedUnit->installment) {
                 // Update existing installment scheme
-                $paidSoFar = (float)$this->setup_down_payment + (float)$unit->installment->payments->sum('amount_paid');
-                $remUnpaid = max(0, (float)$this->setup_total_price - $paidSoFar);
+                $paidSoFar = (float) $this->setup_down_payment + (float) $lockedUnit->installment->payments->sum('amount_paid');
+                $remUnpaid = max(0, (float) $this->setup_total_price - $paidSoFar);
                 $newStatus = $remUnpaid <= 0 ? 'lunas' : 'berjalan';
 
-                $unit->installment->update([
+                $lockedUnit->installment->update([
                     'total_price' => $this->setup_total_price,
                     'down_payment' => $this->setup_down_payment,
                     'installment_count' => $this->setup_installment_count,
@@ -391,21 +393,38 @@ trait HasUnitInstallments
                     'status' => $newStatus,
                 ]);
 
-                // Sync Cashflow DP transaction if present
+                // Sync Cashflow DP transaction using net DP (subtracting already-recorded booking fee)
                 $dpCashflow = CashflowTransaction::where('reference_type', UnitInstallment::class)
-                    ->where('reference_id', $unit->installment->id)
+                    ->where('reference_id', $lockedUnit->installment->id)
                     ->first();
-                if ($dpCashflow) {
-                    $dpCashflow->update([
-                        'amount' => $this->setup_down_payment,
-                        'transaction_date' => $this->setup_start_date,
-                    ]);
+                if ($netDpCashflow > 0) {
+                    if ($dpCashflow) {
+                        $dpCashflow->update([
+                            'amount' => $netDpCashflow,
+                            'transaction_date' => $this->setup_start_date,
+                        ]);
+                    } else {
+                        CashflowTransaction::create([
+                            'project_id' => $lockedUnit->project_id,
+                            'unit_id' => $lockedUnit->id,
+                            'type' => 'masuk',
+                            'category' => 'pembayaran_cicilan_pembeli',
+                            'amount' => $netDpCashflow,
+                            'transaction_date' => $this->setup_start_date,
+                            'description' => 'Pembayaran Uang Muka (DP) Unit ' . $lockedUnit->code . ($alreadyPaid > 0 ? ' (Net Tambahan DP, memperhitungkan Booking Fee Rp ' . number_format($alreadyPaid, 0, ',', '.') . ' yang sudah tercatat)' : ''),
+                            'reference_type' => UnitInstallment::class,
+                            'reference_id' => $lockedUnit->installment->id,
+                            'created_by' => Auth::id(),
+                        ]);
+                    }
+                } elseif ($dpCashflow) {
+                    $dpCashflow->delete();
                 }
             } else {
                 // Create new installment scheme
                 $installment = UnitInstallment::create([
-                    'unit_id' => $unit->id,
-                    'official_document_id' => $unit->officialDocument->id ?? null,
+                    'unit_id' => $lockedUnit->id,
+                    'official_document_id' => $lockedUnit->officialDocument->id ?? null,
                     'total_price' => $this->setup_total_price,
                     'down_payment' => $this->setup_down_payment,
                     'installment_count' => $this->setup_installment_count,
@@ -414,18 +433,15 @@ trait HasUnitInstallments
                     'status' => 'berjalan',
                 ]);
 
-                $booking = $unit->activeBooking;
-                $alreadyPaid = $booking ? max((float)$booking->dp_amount, (float)$booking->booking_amount) : 0;
-                $netDpCashflow = max(0, (float)$this->setup_down_payment - $alreadyPaid);
-
                 if ($netDpCashflow > 0) {
                     CashflowTransaction::create([
-                        'project_id' => $unit->project_id,
+                        'project_id' => $lockedUnit->project_id,
+                        'unit_id' => $lockedUnit->id,
                         'type' => 'masuk',
                         'category' => 'pembayaran_cicilan_pembeli',
                         'amount' => $netDpCashflow,
                         'transaction_date' => $this->setup_start_date,
-                        'description' => 'Pembayaran Uang Muka (DP) Unit ' . $unit->code . ($alreadyPaid > 0 ? ' (Net Tambahan DP, memperhitungkan Booking Fee Rp ' . number_format($alreadyPaid, 0, ',', '.') . ' yang sudah tercatat)' : ''),
+                        'description' => 'Pembayaran Uang Muka (DP) Unit ' . $lockedUnit->code . ($alreadyPaid > 0 ? ' (Net Tambahan DP, memperhitungkan Booking Fee Rp ' . number_format($alreadyPaid, 0, ',', '.') . ' yang sudah tercatat)' : ''),
                         'reference_type' => UnitInstallment::class,
                         'reference_id' => $installment->id,
                         'created_by' => Auth::id(),

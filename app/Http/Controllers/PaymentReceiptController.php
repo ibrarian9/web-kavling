@@ -11,10 +11,10 @@ use App\Models\ReceivablePayment;
 use App\Models\UnitCommissionPayment;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
 use App\Support\TerbilangHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class PaymentReceiptController extends Controller
 {
@@ -456,8 +456,8 @@ class PaymentReceiptController extends Controller
 
     protected function buildCashflowData(int $id, ?User $user): array
     {
-        if ($user && !$user->isFounder() && !$user->isFinance()) {
-            abort(403, 'Akses ditolak. Bukti transaksi Arus Kas hanya dapat diakses oleh Founder dan Finance.');
+        if ($user && !$user->isSuperAdmin() && !$user->isFinance()) {
+            abort(403, 'Akses ditolak. Bukti transaksi Arus Kas hanya dapat diakses oleh Founder, Supervisor, dan Finance.');
         }
 
         $trx = CashflowTransaction::with(['project', 'creator'])->findOrFail($id);
@@ -500,9 +500,7 @@ class PaymentReceiptController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        $svg = QrCode::format('svg')->size(150)->margin(1)->generate($url);
-
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     private function encodeReceiptPhoto(?string $path): ?string

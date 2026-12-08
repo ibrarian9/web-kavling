@@ -81,8 +81,8 @@ class Index extends Component
     public function mount()
     {
         $user = auth()->user();
-        if (!$user->isFounder() && !$user->isFinance()) {
-            session()->flash('error', 'Akses ditolak. Modul Laporan Arus Kas & Global bersifat rahasia (Hanya untuk Founder dan Finance).');
+        if (!$user->isSuperAdmin() && !$user->isFinance()) {
+            session()->flash('error', 'Akses ditolak. Modul Laporan Arus Kas & Global bersifat rahasia (Hanya untuk Founder, Supervisor, dan Finance).');
             return redirect()->route('dashboard');
         }
 
@@ -149,75 +149,7 @@ class Index extends Component
         $description = $trx->description;
         $amount = number_format($trx->amount, 0, ',', '.');
 
-        // Cascade cleanup to underlying source payment record if exists
-        if ($trx->reference_type && $trx->reference_id) {
-            if ($trx->reference_type === \App\Models\InstallmentPayment::class) {
-                $payment = \App\Models\InstallmentPayment::find($trx->reference_id);
-                if ($payment) {
-                    $installment = $payment->unitInstallment;
-                    $payment->delete();
-
-                    if ($installment) {
-                        $totalPaid = $installment->payments()->sum('amount_paid') + (float)$installment->down_payment;
-                        $remainingBalance = max(0, (float)$installment->total_price - $totalPaid);
-                        $newStatus = ($remainingBalance <= 0) ? 'lunas' : 'berjalan';
-                        $installment->update([
-                            'total_paid' => $totalPaid,
-                            'remaining_balance' => $remainingBalance,
-                            'status' => $newStatus,
-                        ]);
-                    }
-                }
-            } elseif ($trx->reference_type === \App\Models\Booking::class) {
-                $booking = \App\Models\Booking::with('unit')->find($trx->reference_id);
-                if ($booking) {
-                    if ($booking->unit && \App\Enums\UnitStatus::isBooked($booking->unit->status)) {
-                        $booking->unit->update(['status' => \App\Enums\UnitStatus::TERSEDIA->value]);
-                    }
-                    if ($booking->receipt_photo_path) {
-                        \Illuminate\Support\Facades\Storage::disk('public')->delete($booking->receipt_photo_path);
-                    }
-                    $booking->delete();
-                }
-            } elseif ($trx->reference_type === \App\Models\WeeklyMaterialPurchase::class) {
-                $purchase = \App\Models\WeeklyMaterialPurchase::find($trx->reference_id);
-                if ($purchase) {
-                    if ($purchase->receipt_photo_path) {
-                        \Illuminate\Support\Facades\Storage::disk('public')->delete($purchase->receipt_photo_path);
-                    }
-                    $purchase->delete();
-                }
-            } elseif ($trx->reference_type === \App\Models\WorkerSalaryPayment::class) {
-                $sp = \App\Models\WorkerSalaryPayment::find($trx->reference_id);
-                if ($sp) {
-                    $sp->delete();
-                }
-            } elseif ($trx->reference_type === \App\Models\EmployeePayrollPayment::class) {
-                $ep = \App\Models\EmployeePayrollPayment::find($trx->reference_id);
-                if ($ep) {
-                    $ep->delete();
-                }
-            } elseif ($trx->reference_type === \App\Models\ProjectPayment::class) {
-                $pp = \App\Models\ProjectPayment::find($trx->reference_id);
-                if ($pp) {
-                    if ($pp->receipt_photo_path) {
-                        \Illuminate\Support\Facades\Storage::disk('public')->delete($pp->receipt_photo_path);
-                    }
-                    $pp->delete();
-                }
-            } elseif ($trx->reference_type === \App\Models\ManualInvoice::class) {
-                $mi = \App\Models\ManualInvoice::find($trx->reference_id);
-                if ($mi) {
-                    $mi->delete();
-                }
-            }
-        }
-
-        if ($trx->receipt_photo_path) {
-            \Illuminate\Support\Facades\Storage::disk('public')->delete($trx->receipt_photo_path);
-        }
-
-        $trx->delete();
+        app(\App\Actions\Cashflow\DeleteCashflowTransactionAction::class)->execute($trx);
 
         \App\Services\ActivityLogger::log(
             'CASHFLOW_DELETED',
@@ -275,15 +207,27 @@ class Index extends Component
         $oldDesc = $trx->description;
         $oldAmount = number_format($trx->amount, 0, ',', '.');
 
+        // Protect ledger integrity: source-linked transactions cannot diverge in amount/date from their source module
+        $isSourceLinked = !empty($trx->reference_type);
+        $targetAmount = $isSourceLinked ? (float) $trx->amount : (float) $this->edit_amount;
+        $targetDate = $isSourceLinked
+            ? ($trx->transaction_date ? \Carbon\Carbon::parse($trx->transaction_date)->format('Y-m-d') : $this->edit_transaction_date)
+            : $this->edit_transaction_date;
+
+        $amountOrDateAttempted = $isSourceLinked && (
+            abs((float) $this->edit_amount - (float) $trx->amount) > 0.01
+            || $this->edit_transaction_date !== $targetDate
+        );
+
         $trx->update([
             'project_id' => !empty($this->edit_project_id) ? (int)$this->edit_project_id : null,
             'description' => $this->edit_description,
             'category' => $this->edit_category,
-            'amount' => $this->edit_amount,
-            'transaction_date' => $this->edit_transaction_date,
+            'amount' => $targetAmount,
+            'transaction_date' => $targetDate,
         ]);
 
-        $newAmount = number_format($this->edit_amount, 0, ',', '.');
+        $newAmount = number_format($targetAmount, 0, ',', '.');
         \App\Services\ActivityLogger::log(
             'CASHFLOW_UPDATED',
             "User {$user->name} memperbarui transaksi arus kas #TRX-{$trx->id}: Keterangan lama '{$oldDesc}' (Rp {$oldAmount}) -> baru '{$this->edit_description}' (Rp {$newAmount})"
@@ -291,7 +235,9 @@ class Index extends Component
 
         $this->showEditModal = false;
         $this->editingTransactionId = null;
-        $msg = "Transaksi mutasi kas #TRX-{$trx->id} berhasil diperbarui!";
+        $msg = $amountOrDateAttempted
+            ? "Keterangan transaksi #TRX-{$trx->id} diperbarui. Nominal & tanggal transaksi terikat sumber dijaga tetap sinkron — silakan edit melalui modul sumbernya."
+            : "Transaksi mutasi kas #TRX-{$trx->id} berhasil diperbarui!";
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'title' => 'Berhasil!', 'message' => $msg]);
     }
@@ -313,6 +259,8 @@ class Index extends Component
                 $sourceMenu = 'Menu Penggajian Pekerja / Detail Unit';
             } elseif ($t->reference_type === \App\Models\UnitRefund::class) {
                 $sourceMenu = 'Menu Refund Unit & Surat Refund';
+            } elseif ($t->reference_type === \App\Models\EmployeePayrollPayment::class) {
+                $sourceMenu = 'Menu Penggajian Karyawan';
             }
         } else {
             $descLower = strtolower($t->description ?? '');
@@ -427,6 +375,18 @@ class Index extends Component
                     ];
                     $inputtedBy['name'] = $rf->creator->name ?? $inputtedBy['name'];
                     $approvedBy['notes'] = 'Pengembalian dana refund Unit ' . ($rf->unit->code ?? '-') . ' (' . $rf->refund_method . ')';
+                }
+            } elseif ($t->reference_type === \App\Models\EmployeePayrollPayment::class) {
+                $ep = \App\Models\EmployeePayrollPayment::with(['employeeSalary', 'creator'])->find($t->reference_id);
+                if ($ep) {
+                    $referenceDetail = [
+                        'type' => 'Slip Gaji Karyawan',
+                        'number' => 'PAY-' . str_pad((string) $ep->id, 5, '0', STR_PAD_LEFT),
+                        'recipient' => $ep->employeeSalary->employee_name ?? 'Karyawan',
+                        'creator' => $ep->creator->name ?? 'Founder/Finance',
+                    ];
+                    $inputtedBy['name'] = $ep->creator->name ?? $inputtedBy['name'];
+                    $approvedBy['notes'] = "Pembayaran gaji periode {$ep->payroll_month}/{$ep->payroll_year} (" . ($ep->payment_method ?: 'Transfer') . ')';
                 }
             }
         }
@@ -598,18 +558,17 @@ class Index extends Component
             if ($this->filter_unit_id) {
                 $selectedUnit = Unit::find($this->filter_unit_id);
                 if ($selectedUnit) {
-                    $query->where(function ($q) use ($selectedUnit) {
-                        $q->where('description', 'like', '%' . $selectedUnit->code . '%');
-                    });
+                    $query->forUnit($selectedUnit);
                 }
             }
         }
 
         if ($this->filter_month) {
             $parts = explode('-', $this->filter_month);
-            if (count($parts) === 2) {
-                $query->whereYear('transaction_date', $parts[0])
-                      ->whereMonth('transaction_date', $parts[1]);
+            if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1])) {
+                $mStart = \Carbon\Carbon::createFromDate((int) $parts[0], (int) $parts[1], 1)->startOfMonth()->toDateString();
+                $mEnd = \Carbon\Carbon::createFromDate((int) $parts[0], (int) $parts[1], 1)->endOfMonth()->toDateString();
+                $query->whereBetween('transaction_date', [$mStart, $mEnd]);
             }
         }
 
@@ -645,8 +604,10 @@ class Index extends Component
         $cashflowSumQuery = CashflowTransaction::query();
         if ($monthFilter) {
             $parts = explode('-', $monthFilter);
-            if (count($parts) === 2) {
-                $cashflowSumQuery->whereYear('transaction_date', $parts[0])->whereMonth('transaction_date', $parts[1]);
+            if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1])) {
+                $mStart = \Carbon\Carbon::createFromDate((int) $parts[0], (int) $parts[1], 1)->startOfMonth()->toDateString();
+                $mEnd = \Carbon\Carbon::createFromDate((int) $parts[0], (int) $parts[1], 1)->endOfMonth()->toDateString();
+                $cashflowSumQuery->whereBetween('transaction_date', [$mStart, $mEnd]);
             }
         }
 

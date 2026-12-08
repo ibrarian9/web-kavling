@@ -11,7 +11,6 @@ use App\Models\Project;
 use App\Models\Unit;
 use App\Models\UnitInstallment;
 use App\Services\ActivityLogger;
-use App\Services\ImageCompressor;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -137,14 +136,15 @@ class LegacySale extends Component
     public function save(): void
     {
         $user = Auth::user();
-        if (!$user || !$user->isAdminOrFounder()) {
-            session()->flash('error', 'Hanya Admin dan Founder yang berhak mencatat penjualan unit masa lalu.');
+        if (!$user || !$user->isSuperAdmin()) {
+            session()->flash('error', 'Hanya Founder dan Supervisor yang berhak mencatat penjualan unit masa lalu.');
             return;
         }
 
         $validated = $this->validate();
 
-        DB::transaction(function () use ($user) {
+        \App\Services\LetterNumberService::withLock($this->sale_date, function () use ($user) {
+            DB::transaction(function () use ($user) {
             $project = Project::findOrFail($this->project_id);
 
             // 1. Create Unit with status 'terjual'
@@ -206,12 +206,12 @@ class LegacySale extends Component
                 'issued_at' => $this->sale_date,
             ]);
 
-            // 5. Create UnitInstallment & InstallmentPayment (LUNAS 100%)
+            // 5. Create UnitInstallment & InstallmentPayment (LUNAS 100%, down_payment = 0 agar tidak double-count dengan payment)
             $installment = UnitInstallment::create([
                 'unit_id' => $unit->id,
                 'official_document_id' => $officialDoc->id,
                 'total_price' => $this->final_selling_price,
-                'down_payment' => $this->final_selling_price,
+                'down_payment' => 0,
                 'installment_count' => 1,
                 'installment_amount' => $this->final_selling_price,
                 'start_date' => $this->sale_date,
@@ -247,6 +247,7 @@ class LegacySale extends Component
                 'LEGACY_UNIT_CREATED',
                 "Founder mencatat unit historis terjual & lunas 100%: Kode Unit {$unit->code} ({$this->buyer_name} - Rp " . number_format($this->final_selling_price, 0, ',', '.') . ")"
             );
+            });
         });
 
         session()->flash('success', 'Penjualan unit masa lalu (terjual & lunas 100%) atas nama ' . $this->buyer_name . ' (Unit ' . $this->code . ') berhasil dicatat dan masuk ke sistem!');

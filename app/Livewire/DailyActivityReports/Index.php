@@ -372,16 +372,33 @@ class Index extends Component
 
         $reports = $query->latest('report_date')->latest('id')->paginate(15);
 
-        // Stats summary calculation
+        // Stats summary calculation (batched into 1 SQL aggregate query)
         $baseStatsQuery = DailyActivityReport::query();
         if ($scopeOwnReports) {
             $baseStatsQuery->where('user_id', $user->id);
         }
 
-        $totalReportsCount = (clone $baseStatsQuery)->count();
-        $todayReportsCount = (clone $baseStatsQuery)->whereDate('report_date', now()->toDateString())->count();
-        $hotDealsCount = (clone $baseStatsQuery)->whereIn('lead_stage', DailyActivityReport::HOT_DEAL_STAGES)->count();
-        $totalDealVolume = (clone $baseStatsQuery)->whereIn('lead_stage', DailyActivityReport::CLOSED_DEAL_STAGES)->sum('deal_amount');
+        $hotPlaceholders = implode(',', array_fill(0, count(DailyActivityReport::HOT_DEAL_STAGES), '?'));
+        $closedPlaceholders = implode(',', array_fill(0, count(DailyActivityReport::CLOSED_DEAL_STAGES), '?'));
+        $statsBindings = array_merge(
+            [now()->toDateString()],
+            DailyActivityReport::HOT_DEAL_STAGES,
+            DailyActivityReport::CLOSED_DEAL_STAGES
+        );
+
+        $darStats = (clone $baseStatsQuery)
+            ->selectRaw("
+                COUNT(*) as total_count,
+                SUM(CASE WHEN DATE(report_date) = ? THEN 1 ELSE 0 END) as today_count,
+                SUM(CASE WHEN lead_stage IN ({$hotPlaceholders}) THEN 1 ELSE 0 END) as hot_count,
+                COALESCE(SUM(CASE WHEN lead_stage IN ({$closedPlaceholders}) THEN deal_amount ELSE 0 END), 0) as deal_volume
+            ", $statsBindings)
+            ->first();
+
+        $totalReportsCount = (int) ($darStats->total_count ?? 0);
+        $todayReportsCount = (int) ($darStats->today_count ?? 0);
+        $hotDealsCount = (int) ($darStats->hot_count ?? 0);
+        $totalDealVolume = (float) ($darStats->deal_volume ?? 0);
 
         // Lead source distribution
         $topLeadSources = (clone $baseStatsQuery)
@@ -391,12 +408,12 @@ class Index extends Component
             ->limit(3)
             ->get();
 
-        $allProjects = Project::where('status', 'aktif')->orderBy('name')->get();
-        $allMarketingUsers = User::whereIn('role', ['marketing', 'founder', 'supervisor', 'admin'])->orderBy('name')->get();
+        $allProjects = Project::where('status', 'aktif')->orderBy('name')->get(['id', 'name']);
+        $allMarketingUsers = User::whereIn('role', ['marketing', 'founder', 'supervisor', 'admin'])->orderBy('name')->get(['id', 'name', 'role']);
         
         $availableUnits = collect();
         if ($this->project_id) {
-            $availableUnits = Unit::where('project_id', $this->project_id)->orderBy('code')->get();
+            $availableUnits = Unit::where('project_id', $this->project_id)->orderBy('code')->get(['id', 'project_id', 'code']);
         }
 
         return view('livewire.daily-activity-reports.index', [

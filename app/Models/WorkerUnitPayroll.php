@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\Schema;
 
 class WorkerUnitPayroll extends Model
 {
@@ -34,7 +33,7 @@ class WorkerUnitPayroll extends Model
     protected static function booted(): void
     {
         static::creating(function (self $payroll) {
-            if (empty($payroll->spk_number) && Schema::hasColumn('worker_unit_payrolls', 'spk_number')) {
+            if (empty($payroll->spk_number)) {
                 $payroll->spk_number = LetterNumberService::generate(
                     LetterNumberService::CODE_SPK,
                     $payroll->created_at ?? now()

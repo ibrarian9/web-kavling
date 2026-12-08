@@ -77,7 +77,7 @@
             @forelse($projects as $proj)
                 @php
                     $cost = (float)$proj->total_project_price;
-                    $paid = (float)$proj->payments->sum('amount_paid');
+                    $paid = (float)$proj->total_paid;
                     $rem = $cost > 0 ? max(0, $cost - $paid) : 0;
                     $pct = $cost > 0 ? min(100, round(($paid / $cost) * 100, 1)) : 0;
                 @endphp

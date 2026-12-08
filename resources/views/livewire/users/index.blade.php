@@ -80,36 +80,43 @@
                 </td>
                 <td data-card-action class="px-5 py-4 text-right whitespace-nowrap">
                     <div class="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                        <x-button variant="edit" size="xs" wire:click="openEditModal({{ $u->id }})">
-                            <span>Edit</span>
-                        </x-button>
+                        @if($u->isFounder() && !auth()->user()->isFounder())
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                                <span>Dilindungi</span>
+                            </span>
+                        @else
+                            <x-button variant="edit" size="xs" wire:click="openEditModal({{ $u->id }})">
+                                <span>Edit</span>
+                            </x-button>
 
-                        @if($u->id !== auth()->id())
-                            <x-action-dropdown title="Menu Opsi User" size="xs">
-                                <div class="py-1">
-                                    <x-dropdown-item icon="toggle" :variant="$u->is_active ? 'warning' : 'success'" @click="confirmModalAction({
-                                        title: '{{ $u->is_active ? 'Nonaktifkan Akun User' : 'Aktifkan Akun User' }}',
-                                        message: '{{ $u->is_active ? 'Yakin ingin menonaktifkan akun user ' . $u->name . '? User ini tidak akan dapat login ke dalam sistem.' : 'Yakin ingin mengaktifkan kembali akun user ' . $u->name . '? User ini dapat kembali login ke dalam sistem.' }}',
-                                        confirmText: '{{ $u->is_active ? 'Nonaktifkan User' : 'Aktifkan User' }}',
-                                        btnClass: '{{ $u->is_active ? 'px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5' : 'px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5' }}',
-                                        onConfirm: () => $wire.toggleStatus({{ $u->id }})
-                                    })">
-                                        {{ $u->is_active ? 'Nonaktifkan Akun' : 'Aktifkan Akun' }}
-                                    </x-dropdown-item>
-                                </div>
+                            @if($u->id !== auth()->id())
+                                <x-action-dropdown title="Menu Opsi User" size="xs">
+                                    <div class="py-1">
+                                        <x-dropdown-item icon="toggle" :variant="$u->is_active ? 'warning' : 'success'" @click="confirmModalAction({
+                                            title: '{{ $u->is_active ? 'Nonaktifkan Akun User' : 'Aktifkan Akun User' }}',
+                                            message: '{{ $u->is_active ? 'Yakin ingin menonaktifkan akun user ' . $u->name . '? User ini tidak akan dapat login ke dalam sistem.' : 'Yakin ingin mengaktifkan kembali akun user ' . $u->name . '? User ini dapat kembali login ke dalam sistem.' }}',
+                                            confirmText: '{{ $u->is_active ? 'Nonaktifkan User' : 'Aktifkan User' }}',
+                                            btnClass: '{{ $u->is_active ? 'px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5' : 'px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5' }}',
+                                            onConfirm: () => $wire.toggleStatus({{ $u->id }})
+                                        })">
+                                            {{ $u->is_active ? 'Nonaktifkan Akun' : 'Aktifkan Akun' }}
+                                        </x-dropdown-item>
+                                    </div>
 
-                                <div class="py-1">
-                                    <x-dropdown-item icon="delete" variant="danger" @click="confirmModalAction({
-                                        title: 'Hapus Akun User',
-                                        message: 'Yakin ingin menghapus akun user {{ $u->name }} ({{ $u->email }}) secara permanen dari sistem?',
-                                        confirmText: 'Hapus User',
-                                        btnClass: 'px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5',
-                                        onConfirm: () => $wire.deleteUser({{ $u->id }})
-                                    })">
-                                        Hapus User
-                                    </x-dropdown-item>
-                                </div>
-                            </x-action-dropdown>
+                                    <div class="py-1">
+                                        <x-dropdown-item icon="delete" variant="danger" @click="confirmModalAction({
+                                            title: 'Hapus Akun User',
+                                            message: 'Yakin ingin menghapus akun user {{ $u->name }} ({{ $u->email }}) secara permanen dari sistem?',
+                                            confirmText: 'Hapus User',
+                                            btnClass: 'px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5',
+                                            onConfirm: () => $wire.deleteUser({{ $u->id }})
+                                        })">
+                                            Hapus User
+                                        </x-dropdown-item>
+                                    </div>
+                                </x-action-dropdown>
+                            @endif
                         @endif
                     </div>
                 </td>
@@ -145,7 +152,9 @@
             <div>
                 <label class="block font-semibold text-slate-700 mb-1 uppercase tracking-wider">Peran / Role Akses Sistem</label>
                 <select wire:model="role" class="input-clean w-full font-bold">
-                    <option value="founder">Founder Executive (Akses Penuh)</option>
+                    @if(auth()->user()->isFounder())
+                        <option value="founder">Founder Executive (Akses Penuh)</option>
+                    @endif
                     <option value="admin">Administrator Utama (Admin Operasional)</option>
                     <option value="supervisor">Field Supervisor (Operasional & Approval)</option>
                     <option value="pengawas_project">Pengawas Lapangan (Log & Penugasan)</option>
