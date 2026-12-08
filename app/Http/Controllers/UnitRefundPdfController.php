@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\UnitRefund;
 use App\Services\ActivityLogger;
+use App\Support\QrCodeHelper;
 use App\Support\TerbilangHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class UnitRefundPdfController extends Controller
 {
@@ -67,9 +67,7 @@ class UnitRefundPdfController extends Controller
 
     private function generateQrBase64(string $url): string
     {
-        $svg = QrCode::format('svg')->size(150)->margin(1)->generate($url);
-
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return QrCodeHelper::svgDataUri($url);
     }
 
     private function buildLetterheadLogoDataUri(): string

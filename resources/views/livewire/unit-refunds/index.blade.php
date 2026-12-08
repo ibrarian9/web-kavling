@@ -89,6 +89,14 @@
                 <td data-label="No. Surat & Tanggal" class="p-3.5">
                     <span class="font-mono font-bold text-slate-900 block text-xs">{{ $refund->refund_number }}</span>
                     <span class="text-slate-500 text-[11px] block mt-0.5">{{ $refund->letter_city }}, {{ format_id_date($refund->refund_date) }}</span>
+                    @if($refund->estimated_refund_label)
+                        <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md mt-1">
+                            Estimasi: {{ $refund->estimated_refund_date ? format_id_date($refund->estimated_refund_date) : $refund->estimated_refund_note }}
+                            @if($refund->estimated_refund_date && filled($refund->estimated_refund_note))
+                                <span class="font-normal text-amber-700">({{ $refund->estimated_refund_note }})</span>
+                            @endif
+                        </span>
+                    @endif
                 </td>
                 <td data-label="Unit & Proyek" class="p-3.5">
                     <span class="font-bold text-slate-800 block text-xs">{{ $refund->project?->name ?? '-' }}</span>

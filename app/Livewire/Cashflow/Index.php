@@ -259,6 +259,8 @@ class Index extends Component
                 $sourceMenu = 'Menu Penggajian Pekerja / Detail Unit';
             } elseif ($t->reference_type === \App\Models\UnitRefund::class) {
                 $sourceMenu = 'Menu Refund Unit & Surat Refund';
+            } elseif ($t->reference_type === \App\Models\GeneralReceipt::class) {
+                $sourceMenu = 'Menu Kwitansi Pembayaran Umum';
             } elseif ($t->reference_type === \App\Models\EmployeePayrollPayment::class) {
                 $sourceMenu = 'Menu Penggajian Karyawan';
             }

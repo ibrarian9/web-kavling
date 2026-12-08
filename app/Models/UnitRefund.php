@@ -38,6 +38,8 @@ class UnitRefund extends Model
         'deduction_amount',
         'refund_amount',
         'refund_date',
+        'estimated_refund_date',
+        'estimated_refund_note',
         'letter_city',
         'refund_method',
         'bank_name',
@@ -53,6 +55,7 @@ class UnitRefund extends Model
 
     protected $casts = [
         'refund_date' => 'date',
+        'estimated_refund_date' => 'date',
         'total_paid_amount' => 'decimal:2',
         'deduction_amount' => 'decimal:2',
         'refund_amount' => 'decimal:2',
@@ -113,6 +116,18 @@ class UnitRefund extends Model
     public function getPreviousStatusLabelAttribute(): string
     {
         return UnitStatus::label($this->previous_unit_status);
+    }
+
+    public function getEstimatedRefundLabelAttribute(): ?string
+    {
+        $dateText = $this->estimated_refund_date ? format_id_full_date($this->estimated_refund_date) : null;
+        $noteText = filled($this->estimated_refund_note) ? trim((string) $this->estimated_refund_note) : null;
+
+        if ($dateText && $noteText) {
+            return "{$dateText} ({$noteText})";
+        }
+
+        return $dateText ?: $noteText;
     }
 
     public function getSignerShortTitleAttribute(): string

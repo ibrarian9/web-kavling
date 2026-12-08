@@ -88,6 +88,13 @@
                 </div>
             </div>
 
+            @if($refund->estimated_refund_label)
+                <div class="flex flex-col sm:flex-row sm:justify-between gap-1 border-b border-slate-800 pb-2.5">
+                    <span class="text-slate-400">Estimasi Pengembalian</span>
+                    <span class="font-bold text-amber-300 sm:text-right">{{ $refund->estimated_refund_label }}</span>
+                </div>
+            @endif
+
             <div class="flex flex-col sm:flex-row sm:justify-between gap-1 border-b border-slate-800 pb-2.5">
                 <span class="text-slate-400">Alasan Refund</span>
                 <span class="text-slate-200 sm:text-right max-w-sm">{{ $refund->reason }}</span>

@@ -115,8 +115,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/Cashflow/Index.php": {
-    "mtime": 1796708324.9440186,
-    "ast_hash": "68bf72da451d3201171e3c87b8f52f28",
+    "mtime": 1796722527.3299475,
+    "ast_hash": "0a86c4f6c39642b9688d40cc76e9191f",
     "semantic_hash": ""
   },
   "app/Livewire/Dashboard.php": {
@@ -140,8 +140,8 @@
     "semantic_hash": ""
   },
   "app/Livewire/GlobalSearch.php": {
-    "mtime": 1796704909.379698,
-    "ast_hash": "0d3394604bfc30a4644d978fd194b1f0",
+    "mtime": 1796722485.5468805,
+    "ast_hash": "5eae5ac2202a5f072f37fabe52e59f48",
     "semantic_hash": ""
   },
   "app/Livewire/Installments/Index.php": {
@@ -670,8 +670,8 @@
     "semantic_hash": ""
   },
   "resources/views/components/layouts/partials/nav-links.blade.php": {
-    "mtime": 1796635919.2213256,
-    "ast_hash": "d25ca06f6cdef89b868b42f1b81311a8",
+    "mtime": 1796722485.4388776,
+    "ast_hash": "8cc5a790cdfdc498595f6ceca57903df",
     "semantic_hash": ""
   },
   "resources/views/components/layouts/partials/sidebar-desktop.blade.php": {
@@ -1250,8 +1250,8 @@
     "semantic_hash": "3c6ce2e6d16444282b24a9aa63885563"
   },
   "routes/web.php": {
-    "mtime": 1796707843.7873147,
-    "ast_hash": "e2731b1ff7c1d3423bfc883aac57bd12",
+    "mtime": 1796722485.3028743,
+    "ast_hash": "5d05226612f240d12523f0ee5304d89b",
     "semantic_hash": ""
   },
   "tests/Feature/ActivityLogTest.php": {
@@ -2600,8 +2600,8 @@
     "semantic_hash": ""
   },
   "app/Services/LetterNumberService.php": {
-    "mtime": 1796708091.934401,
-    "ast_hash": "86b825745a1b148cf2c5b2fa71b0c351",
+    "mtime": 1796722225.572716,
+    "ast_hash": "fa3f90f3a3b30552aa8bc1a6c1043a12",
     "semantic_hash": ""
   },
   "database/migrations/2026_12_06_000001_add_spk_number_to_worker_unit_payrolls_table.php": {
@@ -2610,18 +2610,18 @@
     "semantic_hash": ""
   },
   "app/Http/Controllers/UnitRefundPdfController.php": {
-    "mtime": 1796636265.9118156,
-    "ast_hash": "5ff7759de2823116e34216212e178401",
+    "mtime": 1796722270.2663906,
+    "ast_hash": "021ef8491f8800a893b36fe8ba83c12c",
     "semantic_hash": ""
   },
   "app/Livewire/UnitRefunds/Index.php": {
-    "mtime": 1796707987.177338,
-    "ast_hash": "ce5289931ad135b62aee989f7f046e15",
+    "mtime": 1796722269.5343788,
+    "ast_hash": "d35c2375d095be0889969e09c643772c",
     "semantic_hash": ""
   },
   "app/Models/UnitRefund.php": {
-    "mtime": 1796636267.5446033,
-    "ast_hash": "4062960f56d98f60bf5920e72f7b4c56",
+    "mtime": 1796722225.4707146,
+    "ast_hash": "d6b2707a6f0aaed47107c3eb15881b71",
     "semantic_hash": ""
   },
   "database/migrations/2026_12_07_000001_create_unit_refunds_table.php": {
@@ -2630,23 +2630,23 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/unit-refunds/index.blade.php": {
-    "mtime": 1796636270.3708818,
-    "ast_hash": "dd8ccb484f481d50575becf68327e349",
+    "mtime": 1796722269.7943828,
+    "ast_hash": "ef3bd408ad8d9b92be6ec6f3b4af9f5b",
     "semantic_hash": ""
   },
   "resources/views/livewire/unit-refunds/partials/modal-form.blade.php": {
-    "mtime": 1796653655.6879904,
-    "ast_hash": "7a923dddaec5730db5e1e0857def1b6b",
+    "mtime": 1796722269.675381,
+    "ast_hash": "17812ae1d610207fb4efe7e81cd71eef",
     "semantic_hash": ""
   },
   "resources/views/unit_refunds/pdf.blade.php": {
-    "mtime": 1796636066.3829598,
-    "ast_hash": "55b998674906476731ca18e1377d243c",
+    "mtime": 1796722269.9423852,
+    "ast_hash": "3c8af8ae63ec44a9e7223ed73ec4fb6a",
     "semantic_hash": ""
   },
   "resources/views/unit_refunds/verify_public.blade.php": {
-    "mtime": 1796636270.994883,
-    "ast_hash": "a46f5bab8590fa07c1d92e1788d638b6",
+    "mtime": 1796722270.0753875,
+    "ast_hash": "2895f6d03890ff697f45f604d016b855",
     "semantic_hash": ""
   },
   "tests/Feature/UnitRefundTest.php": {
@@ -2670,8 +2670,8 @@
     "semantic_hash": ""
   },
   "app/Actions/Cashflow/DeleteCashflowTransactionAction.php": {
-    "mtime": 1796707987.0743384,
-    "ast_hash": "ce787af8607701639c582091ce71203f",
+    "mtime": 1796722485.7618856,
+    "ast_hash": "c96ce28bf770b4c620b0e5049e99b8ce",
     "semantic_hash": ""
   },
   "tests/Feature/SystemAuditRoundTwoTest.php": {
@@ -2742,6 +2742,56 @@
   "tests/Feature/ProductionReadinessC2C3AndErrorPagesTest.php": {
     "mtime": 1796711558.84253,
     "ast_hash": "3add3477467fdefeee4c575627180091",
+    "semantic_hash": ""
+  },
+  "app/Http/Controllers/GeneralReceiptPdfController.php": {
+    "mtime": 1796722623.8416042,
+    "ast_hash": "900793c89b65a514c4c0ffc20389b2cc",
+    "semantic_hash": ""
+  },
+  "app/Livewire/GeneralReceipts/Index.php": {
+    "mtime": 1796724446.3928957,
+    "ast_hash": "75d183dae22f4472d67f0547a028498e",
+    "semantic_hash": ""
+  },
+  "app/Models/GeneralReceipt.php": {
+    "mtime": 1796724446.3769002,
+    "ast_hash": "2a33b394c940a486bb9f8815404f0f28",
+    "semantic_hash": ""
+  },
+  "database/migrations/2026_12_08_000003_add_estimated_refund_and_create_general_receipts_table.php": {
+    "mtime": 1796722642.1041343,
+    "ast_hash": "50222d833deb194db66d31c97bbda47f",
+    "semantic_hash": ""
+  },
+  "resources/views/general_receipts/pdf.blade.php": {
+    "mtime": 1796724446.4848704,
+    "ast_hash": "67578789d01575aa8306ff0b82690cc1",
+    "semantic_hash": ""
+  },
+  "resources/views/general_receipts/verify_public.blade.php": {
+    "mtime": 1796722648.270315,
+    "ast_hash": "9a037a1a89d64eab51ec7e8ec0ff0aeb",
+    "semantic_hash": ""
+  },
+  "resources/views/livewire/general-receipts/index.blade.php": {
+    "mtime": 1796722651.0483968,
+    "ast_hash": "8906ff67206f88715510f8239c82e319",
+    "semantic_hash": ""
+  },
+  "resources/views/livewire/general-receipts/partials/modal-form.blade.php": {
+    "mtime": 1796724446.4218876,
+    "ast_hash": "bf88cbeb757f3d030b936aac38eb9a45",
+    "semantic_hash": ""
+  },
+  "tests/Feature/RefundEstimateAndGeneralReceiptsTest.php": {
+    "mtime": 1796724446.5168617,
+    "ast_hash": "f2dd23384c322cba118dc844adbc08ce",
+    "semantic_hash": ""
+  },
+  "database/migrations/2026_12_08_000004_add_show_signature_to_general_receipts_table.php": {
+    "mtime": 1796723727.0135865,
+    "ast_hash": "aa13d8fe7f627e8e3d677fb1fbf7477d",
     "semantic_hash": ""
   }
 }

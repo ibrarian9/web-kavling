@@ -42,6 +42,8 @@ class Index extends Component
     public string $unit_id = '';
     public string $refund_number = '';
     public string $refund_date = '';
+    public string $estimated_refund_date = '';
+    public string $estimated_refund_note = '';
     public string $letter_city = 'Pekanbaru';
 
     // Data konsumen & pencairan
@@ -265,6 +267,8 @@ class Index extends Component
         $this->editingId = null;
         $this->unit_id = '';
         $this->refund_date = date('Y-m-d');
+        $this->estimated_refund_date = '';
+        $this->estimated_refund_note = '';
         $this->letter_city = 'Pekanbaru';
         $this->refund_number = LetterNumberService::generate(LetterNumberService::CODE_REFUND, $this->refund_date);
         $this->buyer_name = '';
@@ -301,6 +305,8 @@ class Index extends Component
         $this->unit_id = (string) $refund->unit_id;
         $this->refund_number = (string) $refund->refund_number;
         $this->refund_date = $refund->refund_date ? $refund->refund_date->format('Y-m-d') : date('Y-m-d');
+        $this->estimated_refund_date = $refund->estimated_refund_date ? $refund->estimated_refund_date->format('Y-m-d') : '';
+        $this->estimated_refund_note = (string) ($refund->estimated_refund_note ?? '');
         $this->letter_city = (string) ($refund->letter_city ?: 'Pekanbaru');
         $this->buyer_name = (string) $refund->buyer_name;
         $this->buyer_nik = (string) ($refund->buyer_nik ?? '');
@@ -349,6 +355,8 @@ class Index extends Component
 
         $rules = [
             'refund_date' => 'required|date',
+            'estimated_refund_date' => 'nullable|date',
+            'estimated_refund_note' => 'nullable|string|max:255',
             'letter_city' => 'required|string|max:80',
             'buyer_name' => 'required|string|max:180',
             'buyer_nik' => 'nullable|string|max:40',
@@ -412,6 +420,8 @@ class Index extends Component
                 $refund = UnitRefund::with(['project', 'unit'])->findOrFail($this->editingId);
                 $refund->update([
                     'refund_date' => $this->refund_date,
+                    'estimated_refund_date' => filled($this->estimated_refund_date) ? $this->estimated_refund_date : null,
+                    'estimated_refund_note' => filled($this->estimated_refund_note) ? trim($this->estimated_refund_note) : null,
                     'letter_city' => trim($this->letter_city),
                     'buyer_name' => trim($this->buyer_name),
                     'buyer_nik' => filled($this->buyer_nik) ? trim($this->buyer_nik) : null,
@@ -488,6 +498,8 @@ class Index extends Component
                 'deduction_amount' => $deduction,
                 'refund_amount' => $refundAmount,
                 'refund_date' => $this->refund_date,
+                'estimated_refund_date' => filled($this->estimated_refund_date) ? $this->estimated_refund_date : null,
+                'estimated_refund_note' => filled($this->estimated_refund_note) ? trim($this->estimated_refund_note) : null,
                 'letter_city' => trim($this->letter_city),
                 'refund_method' => $this->refund_method,
                 'bank_name' => $this->refund_method === 'Transfer Bank' && filled($this->bank_name) ? trim($this->bank_name) : null,

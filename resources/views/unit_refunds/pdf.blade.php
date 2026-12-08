@@ -499,6 +499,11 @@
                 @endif
             @endif
         </div>
+        @if($refund->estimated_refund_label)
+            <div class="detail-row">
+                <strong>Estimasi Pengembalian:</strong> {{ $refund->estimated_refund_label }}
+            </div>
+        @endif
         <div class="detail-row">
             <strong>Alasan Pembatalan / Refund:</strong> {{ $refund->reason }}
         </div>

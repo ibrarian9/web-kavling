@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\GeneralReceipt;
 use App\Models\OfferLetter;
 use App\Models\OfficialDocument;
 use App\Models\UnitRefund;
@@ -23,6 +24,7 @@ class LetterNumberService
     public const CODE_SPJB = 'SPJB';
     public const CODE_SPK = 'SPK';
     public const CODE_REFUND = 'RFD';
+    public const CODE_KWITANSI = 'KWT';
 
     public static function romanMonth(int $month): string
     {
@@ -70,7 +72,11 @@ class LetterNumberService
             ->whereBetween('refund_date', [$dateStart, $dateEnd])
             ->count();
 
-        $totalLettersInYear = $offerCount + $sppCount + $spkCount + $refundCount;
+        $receiptCount = GeneralReceipt::query()
+            ->whereBetween('receipt_date', [$dateStart, $dateEnd])
+            ->count();
+
+        $totalLettersInYear = $offerCount + $sppCount + $spkCount + $refundCount + $receiptCount;
 
         $maxSeq = 0;
         $maxSeq = max($maxSeq, self::extractMaxSequence(
@@ -114,6 +120,16 @@ class LetterNumberService
                         ->orWhere('refund_number', 'like', '%/' . $year);
                 })
                 ->pluck('refund_number'),
+            $year
+        ));
+
+        $maxSeq = max($maxSeq, self::extractMaxSequence(
+            GeneralReceipt::query()
+                ->where(function ($query) use ($year, $dateStart, $dateEnd) {
+                    $query->whereBetween('receipt_date', [$dateStart, $dateEnd])
+                        ->orWhere('receipt_number', 'like', '%/' . $year);
+                })
+                ->pluck('receipt_number'),
             $year
         ));
 
@@ -178,7 +194,7 @@ class LetterNumberService
     private static function extractMaxSequence(iterable $numbers, int $year): int
     {
         $max = 0;
-        $pattern = '/^(\d+)\/(?:SPH|SPP|SPJB|SPK|RFD)\/' . self::COMPANY_CODE . '\/[IVX]+\/' . $year . '$/i';
+        $pattern = '/^(\d+)\/(?:SPH|SPP|SPJB|SPK|RFD|KWT)\/' . self::COMPANY_CODE . '\/[IVX]+\/' . $year . '$/i';
 
         foreach ($numbers as $number) {
             if (preg_match($pattern, trim((string) $number), $matches)) {
@@ -207,6 +223,10 @@ class LetterNumberService
         }
 
         if (UnitRefund::where('refund_number', $candidate)->exists()) {
+            return true;
+        }
+
+        if (GeneralReceipt::where('receipt_number', $candidate)->exists()) {
             return true;
         }
 

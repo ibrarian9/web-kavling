@@ -58,6 +58,25 @@
                 if (!pos) return 'Admin / Manajemen';
                 const cleaned = pos.replace(/\s+PT\.?\s+ATLANTIK\s+PERKASA\s+ABADI.*$/i, '').trim();
                 return cleaned || pos;
+            },
+            applyEstimatedPreset(workingDays, label) {
+                const base = $wire.refund_date ? new Date($wire.refund_date + 'T00:00:00') : new Date();
+                let added = 0;
+                const target = new Date(base);
+                while (added < workingDays) {
+                    target.setDate(target.getDate() + 1);
+                    const day = target.getDay();
+                    if (day !== 0 && day !== 6) added++;
+                }
+                const iso = target.getFullYear() + '-' + String(target.getMonth() + 1).padStart(2, '0') + '-' + String(target.getDate()).padStart(2, '0');
+                $wire.set('estimated_refund_date', iso, false);
+                $wire.set('estimated_refund_note', label, false);
+            },
+            estimatedRefundSummary() {
+                const d = $wire.estimated_refund_date ? this.formatIdDate($wire.estimated_refund_date) : '';
+                const n = String($wire.estimated_refund_note ?? '').trim();
+                if (d && n) return d + ' (' + n + ')';
+                return d || n;
             }
         }"
         class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4 flex items-center justify-center"
@@ -296,6 +315,32 @@
                                     <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Refund <span class="text-rose-500">*</span></label>
                                     <input type="date" wire:model.live="refund_date" class="input-clean w-full text-sm">
                                     @error('refund_date') <p class="text-xs text-rose-600 mt-1">{{ $message }}</p> @enderror
+                                </div>
+                            </div>
+
+                            <!-- Estimasi Pengembalian Dana -->
+                            <div class="rounded-2xl bg-amber-50/70 border border-amber-200/80 p-3.5 space-y-2.5">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">Estimasi Pengembalian Dana</span>
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <button type="button" @click="applyEstimatedPreset(7, 'Maksimal 7 hari kerja')" class="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold transition">7 Hari Kerja</button>
+                                        <button type="button" @click="applyEstimatedPreset(14, 'Maksimal 14 hari kerja')" class="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold transition">14 Hari Kerja</button>
+                                        <button type="button" @click="applyEstimatedPreset(30, 'Maksimal 30 hari kerja')" class="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold transition">30 Hari Kerja</button>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Estimasi Pencairan</label>
+                                        <input type="date" wire:model="estimated_refund_date" class="input-clean bg-white w-full text-sm">
+                                        @error('estimated_refund_date') <p class="text-xs text-rose-600 mt-1">{{ $message }}</p> @enderror
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Keterangan Estimasi</label>
+                                        <input type="text" wire:model="estimated_refund_note" class="input-clean bg-white w-full text-sm" placeholder="Contoh: Maksimal 14 hari kerja">
+                                        @error('estimated_refund_note') <p class="text-xs text-rose-600 mt-1">{{ $message }}</p> @enderror
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -658,6 +703,10 @@
                                             <span x-show="$wire.account_number" class="font-mono font-bold" x-text="' No. Rek: ' + $wire.account_number"></span>
                                             <span x-show="$wire.account_holder" x-text="' a.n. ' + $wire.account_holder"></span>
                                         </span>
+                                    </div>
+                                    <div x-show="$wire.estimated_refund_date || $wire.estimated_refund_note">
+                                        <strong>Estimasi Pengembalian:</strong>
+                                        <span class="font-semibold text-amber-800" x-text="estimatedRefundSummary()"></span>
                                     </div>
                                     <div>
                                         <strong>Alasan Pembatalan / Refund:</strong>

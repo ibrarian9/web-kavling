@@ -71,6 +71,9 @@ class GlobalSearch extends Component
             ...($isAdminOrFounder ? [
                 ['title' => 'Refund Unit & Surat Refund', 'category' => 'Menu', 'url' => route('unit-refunds.index'), 'icon' => 'document-text'],
             ] : []),
+            ...($isAdminOrFounder || $isFinance ? [
+                ['title' => 'Kwitansi Pembayaran Umum', 'category' => 'Menu', 'url' => route('general-receipts.index'), 'icon' => 'receipt'],
+            ] : []),
             ...($u && !$isPengawas ? [
                 ['title' => 'Daily Activity Report', 'category' => 'Menu', 'url' => route('daily-activity-reports.index'), 'icon' => 'chart-bar'],
             ] : []),

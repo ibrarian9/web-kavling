@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\CashflowTransaction;
 use App\Models\CompanyDebtPayment;
 use App\Models\EmployeePayrollPayment;
+use App\Models\GeneralReceipt;
 use App\Models\InstallmentPayment;
 use App\Models\ManualInvoice;
 use App\Models\ProjectPayment;
@@ -167,6 +168,11 @@ class DeleteCashflowTransactionAction
             $refund = UnitRefund::find($referenceId);
             if ($refund) {
                 $refund->update(['record_cashflow' => false]);
+            }
+        } elseif ($referenceType === GeneralReceipt::class) {
+            $receipt = GeneralReceipt::find($referenceId);
+            if ($receipt) {
+                $receipt->update(['record_cashflow' => false]);
             }
         }
     }
