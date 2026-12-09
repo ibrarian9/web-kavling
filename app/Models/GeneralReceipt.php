@@ -23,8 +23,13 @@ class GeneralReceipt extends Model
     ];
 
     public const TYPES = [
-        'masuk' => 'Uang Diterima Dari (Masuk)',
-        'keluar' => 'Uang Dibayarkan Kepada (Keluar)',
+        'keluar' => 'Uang Dibayarkan Kepada (Pembayaran / Keluar)',
+        'masuk' => 'Uang Diterima Dari (Penerimaan / Masuk)',
+    ];
+
+    public const PARTY_ROLES = [
+        'pihak_kedua' => 'Pihak Kedua',
+        'pihak_kesatu' => 'Pihak Kesatu',
     ];
 
     public const PAYMENT_METHODS = [
@@ -39,6 +44,7 @@ class GeneralReceipt extends Model
         'receipt_number',
         'category',
         'type',
+        'party_role',
         'receipt_date',
         'receipt_city',
         'party_name',
@@ -60,6 +66,8 @@ class GeneralReceipt extends Model
     ];
 
     protected $attributes = [
+        'type' => 'keluar',
+        'party_role' => 'pihak_kesatu',
         'show_signature' => false,
     ];
 
@@ -103,12 +111,45 @@ class GeneralReceipt extends Model
 
     public function getCategoryLabelAttribute(): string
     {
-        return self::CATEGORIES[$this->category] ?? ucfirst((string) $this->category);
+        $cat = trim((string) $this->category);
+
+        return self::CATEGORIES[$cat] ?? ($cat !== '' ? $cat : 'Pembayaran Umum');
     }
 
     public function getTypeLabelAttribute(): string
     {
         return $this->type === 'keluar' ? 'Dibayarkan Kepada' : 'Sudah Terima Dari';
+    }
+
+    public function getPartyRoleLabelAttribute(): string
+    {
+        return 'Pihak Kesatu';
+    }
+
+    public function getCounterpartyRoleLabelAttribute(): string
+    {
+        return 'Pihak Kedua';
+    }
+
+    public function getSignerPartyHeadingAttribute(): string
+    {
+        return $this->type === 'masuk'
+            ? 'Penerima Pembayaran,'
+            : 'Pihak yang Membayar,';
+    }
+
+    public function getCounterpartyHeadingAttribute(): string
+    {
+        return $this->type === 'masuk'
+            ? 'Pihak yang Membayar,'
+            : 'Pihak Penerima,';
+    }
+
+    public function getCounterpartyRoleSubtitleAttribute(): string
+    {
+        return $this->type === 'masuk'
+            ? 'Pembayar / Penyetor'
+            : 'Penerima Pembayaran';
     }
 
     public function getSignerShortTitleAttribute(): string
@@ -125,12 +166,21 @@ class GeneralReceipt extends Model
 
     public function cashflowCategory(): string
     {
-        return match ($this->category) {
-            'unit' => 'penjualan_unit',
-            'gaji' => 'upah_pekerja',
-            'operasional' => 'operasional',
-            default => 'lainnya',
-        };
+        $raw = strtolower(trim((string) $this->category));
+
+        if ($raw === 'unit') {
+            return 'penjualan_unit';
+        }
+
+        if ($raw === 'gaji' || preg_match('/\b(gaji|upah|komisi|tukang|pekerja|karyawan|staf|mandor|honor|bonus|thr)\b/i', $raw)) {
+            return 'upah_pekerja';
+        }
+
+        if ($raw === 'operasional' || preg_match('/\b(operasional|material|vendor)\b/i', $raw)) {
+            return 'operasional';
+        }
+
+        return 'lainnya';
     }
 }
 

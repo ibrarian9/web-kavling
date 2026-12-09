@@ -54,13 +54,34 @@
                 return cleaned || pos;
             },
             categoryLabel() {
+                const raw = String($wire.category ?? '').trim();
+                if (!raw) return 'Pembayaran Umum';
                 const map = {
                     unit: 'Pembayaran Unit / Properti',
                     gaji: 'Pembayaran Gaji / Upah / Komisi',
                     operasional: 'Operasional / Material / Vendor',
                     lainnya: 'Pembayaran Umum / Lainnya'
                 };
-                return map[$wire.category] || 'Pembayaran Umum';
+                return map[raw] || raw;
+            },
+            isSalaryCategory() {
+                const raw = String($wire.category ?? '').toLowerCase();
+                return /(gaji|upah|komisi|staf|karyawan|pekerja|tukang|mandor|honor|bonus|thr)/.test(raw);
+            },
+            signerPartyHeading() {
+                return $wire.type === 'masuk'
+                    ? 'Penerima Pembayaran,'
+                    : 'Pihak yang Membayar,';
+            },
+            counterpartyHeading() {
+                return $wire.type === 'masuk'
+                    ? 'Pihak yang Membayar,'
+                    : 'Pihak Penerima,';
+            },
+            counterpartySubtitle() {
+                return $wire.type === 'masuk'
+                    ? 'Pembayar / Penyetor'
+                    : 'Penerima Pembayaran';
             }
         }"
         class="fixed inset-0 z-50 bg-slate-950/75 p-2 sm:p-4 flex items-center justify-center"
@@ -156,11 +177,13 @@
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
                                     <label class="block text-xs font-bold text-slate-700 mb-1">Kategori Kwitansi <span class="text-rose-500">*</span></label>
-                                    <select wire:model.live="category" class="select-clean w-full text-sm font-semibold">
-                                        @foreach($categories as $key => $label)
-                                            <option value="{{ $key }}">{{ $label }}</option>
-                                        @endforeach
-                                    </select>
+                                    <input
+                                        type="text"
+                                        wire:model="category"
+                                        maxlength="120"
+                                        class="input-clean w-full text-sm font-semibold"
+                                        placeholder="Ketik kategori (mis. Pembayaran Refund Unit, Gaji, Notaris...)"
+                                    >
                                     @error('category') <p class="text-xs text-rose-600 mt-1">{{ $message }}</p> @enderror
                                 </div>
 
@@ -175,7 +198,22 @@
                                 </div>
                             </div>
 
-                            <!-- Pengisian Cepat Proyek / Unit (Opsional) -->
+                            <!-- Pilihan Cepat Kategori (Opsional — tetap bisa diedit manual) -->
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">Isi Cepat:</span>
+                                @foreach($presetCategories as $presetLabel)
+                                    <button
+                                        type="button"
+                                        @click="$wire.set('category', @js($presetLabel), false)"
+                                        :class="String($wire.category ?? '').trim() === @js($presetLabel) ? 'bg-emerald-50 border-emerald-400 text-emerald-800' : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600'"
+                                        class="px-2 py-0.5 rounded-lg border text-[10.5px] font-semibold transition"
+                                    >
+                                        {{ $presetLabel }}
+                                    </button>
+                                @endforeach
+                            </div>
+
+                            <!-- Pengisian Cepat Proyek / Unit / Staf (Opsional) -->
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
                                     <label class="block text-xs font-bold text-slate-700 mb-1">Proyek Terkait (Opsional)</label>
@@ -187,38 +225,36 @@
                                     </select>
                                 </div>
 
-                                @if($category === 'unit')
-                                    <div>
-                                        <label class="block text-xs font-bold text-slate-700 mb-1">Unit Properti (Opsional — Auto-Isi)</label>
-                                        <select wire:model.live="unit_id" class="select-clean w-full text-sm" {{ empty($project_id) ? 'disabled' : '' }}>
-                                            <option value="">{{ empty($project_id) ? 'Pilih proyek dulu...' : '-- Pilih Unit --' }}</option>
-                                            @foreach($availableUnits as $u)
-                                                <option value="{{ $u->id }}">Unit {{ $u->code }} ({{ ucfirst($u->status) }})</option>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 mb-1">Unit Properti (Opsional — Auto-Isi)</label>
+                                    <select wire:model.live="unit_id" class="select-clean w-full text-sm" {{ empty($project_id) ? 'disabled' : '' }}>
+                                        <option value="">{{ empty($project_id) ? 'Pilih proyek dulu...' : '-- Pilih Unit --' }}</option>
+                                        @foreach($availableUnits as $u)
+                                            <option value="{{ $u->id }}">Unit {{ $u->code }} ({{ ucfirst($u->status) }})</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div x-show="isSalaryCategory()" x-cloak>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Isi Cepat Staf / Pekerja (Opsional)</label>
+                                <select wire:model.live="quick_payee_ref" class="select-clean w-full text-sm">
+                                    <option value="">-- Ketik Manual / Pilih Staf atau Pekerja --</option>
+                                    @if($employeeSalaries->isNotEmpty())
+                                        <optgroup label="Karyawan / Staf">
+                                            @foreach($employeeSalaries as $sal)
+                                                <option value="salary:{{ $sal->id }}">{{ $sal->employee_name }}{{ $sal->position ? ' (' . $sal->position . ')' : '' }}</option>
                                             @endforeach
-                                        </select>
-                                    </div>
-                                @elseif($category === 'gaji')
-                                    <div>
-                                        <label class="block text-xs font-bold text-slate-700 mb-1">Isi Cepat Staf / Pekerja (Opsional)</label>
-                                        <select wire:model.live="quick_payee_ref" class="select-clean w-full text-sm">
-                                            <option value="">-- Ketik Manual / Pilih --</option>
-                                            @if($employeeSalaries->isNotEmpty())
-                                                <optgroup label="Karyawan / Staf">
-                                                    @foreach($employeeSalaries as $sal)
-                                                        <option value="salary:{{ $sal->id }}">{{ $sal->employee_name }}{{ $sal->position ? ' (' . $sal->position . ')' : '' }}</option>
-                                                    @endforeach
-                                                </optgroup>
-                                            @endif
-                                            @if($workers->isNotEmpty())
-                                                <optgroup label="Mandor / Tukang">
-                                                    @foreach($workers as $w)
-                                                        <option value="worker:{{ $w->id }}">{{ $w->name }} ({{ ucfirst($w->type) }})</option>
-                                                    @endforeach
-                                                </optgroup>
-                                            @endif
-                                        </select>
-                                    </div>
-                                @endif
+                                        </optgroup>
+                                    @endif
+                                    @if($workers->isNotEmpty())
+                                        <optgroup label="Mandor / Tukang">
+                                            @foreach($workers as $w)
+                                                <option value="worker:{{ $w->id }}">{{ $w->name }} ({{ ucfirst($w->type) }})</option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endif
+                                </select>
                             </div>
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -378,10 +414,10 @@
                                 @error('notes') <p class="text-xs text-rose-600 mt-1">{{ $message }}</p> @enderror
                             </div>
 
-                            <!-- Pilihan Tanda Tangan Pihak Penerima / Penyetor (QR Penerbit Wajib Ada) -->
-                            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2" role="radiogroup" aria-label="Opsi Tanda Tangan Pihak Penerima atau Penyetor">
+                            <!-- Pilihan Tanda Tangan Penerima (QR Penerbit Wajib Ada) -->
+                            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2" role="radiogroup" aria-label="Opsi Tanda Tangan Penerima">
                                 <div class="flex items-center justify-between gap-2">
-                                    <span class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600">Opsi Tanda Tangan Pihak Penerima / Penyetor</span>
+                                    <span class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600">Opsi Tanda Tangan Penerima</span>
                                     <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9.5px] font-extrabold uppercase shrink-0">QR Penerbit Wajib</span>
                                 </div>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -398,7 +434,7 @@
                                         </span>
                                         <span class="min-w-0">
                                             <span class="block text-xs font-bold">Tanpa Tanda Tangan Penerima</span>
-                                            <span class="block text-[10px] text-slate-500 mt-0.5">Hanya QR verifikasi penerbit perusahaan (wajib)</span>
+                                            <span class="block text-[10px] text-slate-500 mt-0.5">Hanya tampilkan QR penerbit (wajib)</span>
                                         </span>
                                     </button>
 
@@ -415,7 +451,7 @@
                                         </span>
                                         <span class="min-w-0">
                                             <span class="block text-xs font-bold">Pakai Tanda Tangan Penerima</span>
-                                            <span class="block text-[10px] text-slate-500 mt-0.5" x-text="'QR penerbit + kolom TTD ' + ($wire.type === 'keluar' ? 'pihak penerima dana' : 'pihak penyetor / pembayar')"></span>
+                                            <span class="block text-[10px] text-slate-500 mt-0.5" x-text="'QR penerbit + kolom TTD ' + ($wire.type === 'masuk' ? 'penyetor / pembayar' : 'penerima pembayaran')"></span>
                                         </span>
                                     </button>
                                 </div>
@@ -556,7 +592,7 @@
                                 <!-- PENGESAHAN: QR PENERBIT (WAJIB) + OPSIONAL TANDA TANGAN PENERIMA/PENYETOR -->
                                 <div :class="$wire.show_signature ? 'grid-cols-2' : 'grid-cols-1'" class="grid gap-4 pt-3 mt-auto">
                                     <div class="space-y-1.5">
-                                        <div class="font-bold text-slate-700 text-[9.5px]" x-text="$wire.type === 'keluar' ? 'Pihak Pembayar (Perusahaan),' : 'Penerima Pembayaran (Perusahaan),'"></div>
+                                        <div class="font-bold text-slate-700 text-[9.5px]" x-text="signerPartyHeading()"></div>
                                         <div class="flex items-center gap-2 py-1">
                                             <div class="w-12 h-12 p-1 bg-white border border-slate-300 rounded-md shrink-0 flex items-center justify-center">
                                                 <svg viewBox="0 0 29 29" class="w-full h-full text-slate-900" fill="currentColor" aria-hidden="true">
@@ -578,11 +614,11 @@
                                     </div>
 
                                     <div x-show="$wire.show_signature" class="text-center flex flex-col justify-between">
-                                        <div class="font-bold text-slate-700 text-[9.5px]" x-text="$wire.type === 'keluar' ? 'Pihak Penerima Dana,' : 'Pihak Penyetor / Pembayar,'"></div>
+                                        <div class="font-bold text-slate-700 text-[9.5px]" x-text="counterpartyHeading()"></div>
                                         <div class="h-14"></div>
                                         <div>
                                             <div class="font-extrabold uppercase underline text-slate-900 text-[10px]" x-text="String($wire.party_name || '[NAMA PIHAK]').toUpperCase()"></div>
-                                            <div class="font-bold text-slate-600 text-[9.5px]" x-text="$wire.type === 'keluar' ? 'Penerima Pembayaran' : 'Pembayar / Penyetor'"></div>
+                                            <div class="font-bold text-slate-600 text-[9.5px]" x-text="counterpartySubtitle()"></div>
                                         </div>
                                     </div>
                                 </div>

@@ -1250,8 +1250,8 @@
     "semantic_hash": "3c6ce2e6d16444282b24a9aa63885563"
   },
   "routes/web.php": {
-    "mtime": 1796722485.3028743,
-    "ast_hash": "5d05226612f240d12523f0ee5304d89b",
+    "mtime": 1796821221.7126472,
+    "ast_hash": "4b7e4ac2ac16d662865afbe64ad8f7c3",
     "semantic_hash": ""
   },
   "tests/Feature/ActivityLogTest.php": {
@@ -2130,8 +2130,8 @@
     "semantic_hash": ""
   },
   "resources/views/components/dropdown-item.blade.php": {
-    "mtime": 1787810921.1772652,
-    "ast_hash": "9a848a15d26cefaaf4af418e1c991f4d",
+    "mtime": 1796821262.1683288,
+    "ast_hash": "ef457cec441ba41ca0a5b31238a0de4d",
     "semantic_hash": ""
   },
   "tests/Feature/SystemE2ESuiteTest.php": {
@@ -2610,18 +2610,18 @@
     "semantic_hash": ""
   },
   "app/Http/Controllers/UnitRefundPdfController.php": {
-    "mtime": 1796722270.2663906,
-    "ast_hash": "021ef8491f8800a893b36fe8ba83c12c",
+    "mtime": 1796821221.7436469,
+    "ast_hash": "a560db9b8872e4b9d003b197657955fd",
     "semantic_hash": ""
   },
   "app/Livewire/UnitRefunds/Index.php": {
-    "mtime": 1796722269.5343788,
-    "ast_hash": "d35c2375d095be0889969e09c643772c",
+    "mtime": 1796821221.7736466,
+    "ast_hash": "2e6af5258bc58e416a28ac402cb6351d",
     "semantic_hash": ""
   },
   "app/Models/UnitRefund.php": {
-    "mtime": 1796722225.4707146,
-    "ast_hash": "d6b2707a6f0aaed47107c3eb15881b71",
+    "mtime": 1796821137.2474797,
+    "ast_hash": "54e31acf5f321395a10d7c57b25d9413",
     "semantic_hash": ""
   },
   "database/migrations/2026_12_07_000001_create_unit_refunds_table.php": {
@@ -2630,8 +2630,8 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/unit-refunds/index.blade.php": {
-    "mtime": 1796722269.7943828,
-    "ast_hash": "ef3bd408ad8d9b92be6ec6f3b4af9f5b",
+    "mtime": 1796821221.845646,
+    "ast_hash": "c637fa3ed825e7bc4ea6b7cd7d80d6c6",
     "semantic_hash": ""
   },
   "resources/views/livewire/unit-refunds/partials/modal-form.blade.php": {
@@ -2645,8 +2645,8 @@
     "semantic_hash": ""
   },
   "resources/views/unit_refunds/verify_public.blade.php": {
-    "mtime": 1796722270.0753875,
-    "ast_hash": "2895f6d03890ff697f45f604d016b855",
+    "mtime": 1796821221.9186454,
+    "ast_hash": "27ef6d6a429811675f280869c54b684f",
     "semantic_hash": ""
   },
   "tests/Feature/UnitRefundTest.php": {
@@ -2750,13 +2750,13 @@
     "semantic_hash": ""
   },
   "app/Livewire/GeneralReceipts/Index.php": {
-    "mtime": 1796724446.3928957,
-    "ast_hash": "75d183dae22f4472d67f0547a028498e",
+    "mtime": 1796823918.062439,
+    "ast_hash": "d28e6756c81941547818a9648a1aa0c5",
     "semantic_hash": ""
   },
   "app/Models/GeneralReceipt.php": {
-    "mtime": 1796724446.3769002,
-    "ast_hash": "2a33b394c940a486bb9f8815404f0f28",
+    "mtime": 1796823918.0094392,
+    "ast_hash": "012d8ea39d942e65612671199968cbac",
     "semantic_hash": ""
   },
   "database/migrations/2026_12_08_000003_add_estimated_refund_and_create_general_receipts_table.php": {
@@ -2765,12 +2765,12 @@
     "semantic_hash": ""
   },
   "resources/views/general_receipts/pdf.blade.php": {
-    "mtime": 1796724446.4848704,
-    "ast_hash": "67578789d01575aa8306ff0b82690cc1",
+    "mtime": 1796821262.3763273,
+    "ast_hash": "3a015d0f4be3e8c903652f4af9e5c7ec",
     "semantic_hash": ""
   },
   "resources/views/general_receipts/verify_public.blade.php": {
-    "mtime": 1796722648.270315,
+    "mtime": 1796823360.9975138,
     "ast_hash": "9a037a1a89d64eab51ec7e8ec0ff0aeb",
     "semantic_hash": ""
   },
@@ -2780,18 +2780,33 @@
     "semantic_hash": ""
   },
   "resources/views/livewire/general-receipts/partials/modal-form.blade.php": {
-    "mtime": 1796724446.4218876,
-    "ast_hash": "bf88cbeb757f3d030b936aac38eb9a45",
+    "mtime": 1796823918.1364386,
+    "ast_hash": "d0ffa4e9a496f0570efd8d0e0478e531",
     "semantic_hash": ""
   },
   "tests/Feature/RefundEstimateAndGeneralReceiptsTest.php": {
-    "mtime": 1796724446.5168617,
-    "ast_hash": "f2dd23384c322cba118dc844adbc08ce",
+    "mtime": 1796823918.2084384,
+    "ast_hash": "fb15c809acffcd3d4cb45828fe4df41a",
     "semantic_hash": ""
   },
   "database/migrations/2026_12_08_000004_add_show_signature_to_general_receipts_table.php": {
     "mtime": 1796723727.0135865,
     "ast_hash": "aa13d8fe7f627e8e3d677fb1fbf7477d",
+    "semantic_hash": ""
+  },
+  "database/migrations/2026_12_09_000001_add_signed_letter_to_unit_refunds_and_party_role_to_general_receipts.php": {
+    "mtime": 1796821355.003769,
+    "ast_hash": "f2e079e131e996253a21de7c9f319f35",
+    "semantic_hash": ""
+  },
+  "resources/views/livewire/unit-refunds/partials/modal-upload-signed.blade.php": {
+    "mtime": 1796821359.137749,
+    "ast_hash": "80b0029f065d71081b020effcac4b86d",
+    "semantic_hash": ""
+  },
+  "database/migrations/2026_12_09_000002_change_category_to_string_on_general_receipts_table.php": {
+    "mtime": 1796823952.6552904,
+    "ast_hash": "a1f4f5c329371c8094c7bc4a50611c5b",
     "semantic_hash": ""
   }
 }

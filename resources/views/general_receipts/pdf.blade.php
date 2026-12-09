@@ -205,7 +205,7 @@
             <tr>
                 <td class="sig-left {{ $showRecipientSignature ? '' : 'sig-left-full' }}">
                     <div class="sig-party">
-                        {{ $receipt->type === 'keluar' ? 'Pihak Pembayar (Perusahaan),' : 'Penerima Pembayaran (Perusahaan),' }}
+                        {{ $receipt->signer_party_heading }}
                     </div>
                     @if(!empty($qrCodeUrl))
                         <table class="sig-qr-table">
@@ -233,11 +233,11 @@
                 @if($showRecipientSignature)
                     <td class="sig-right">
                         <div class="sig-party">
-                            {{ $receipt->type === 'keluar' ? 'Pihak Penerima Dana,' : 'Pihak Penyetor / Pembayar,' }}
+                            {{ $receipt->counterparty_heading }}
                         </div>
                         <div class="sig-space-right"></div>
                         <div class="sig-name">{{ strtoupper($receipt->party_name) }}</div>
-                        <div class="sig-role">{{ $receipt->type === 'keluar' ? 'Penerima Pembayaran' : 'Pembayar / Penyetor' }}</div>
+                        <div class="sig-role">{{ $receipt->counterparty_role_subtitle }}</div>
                     </td>
                 @endif
             </tr>

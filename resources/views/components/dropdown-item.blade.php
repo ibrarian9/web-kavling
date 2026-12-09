@@ -22,6 +22,7 @@
         'check', 'success', 'payment' => 'text-emerald-600',
         'convert' => 'text-purple-600',
         'pdf' => 'text-rose-600',
+        'upload' => 'text-indigo-600',
         'toggle' => match($variant) {
             'success', 'emerald' => 'text-emerald-600',
             'warning', 'amber' => 'text-amber-600',
@@ -53,6 +54,8 @@
                 <svg class="w-4 h-4 shrink-0 {{ $iconColorClasses }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
             @elseif($icon === 'check')
                 <svg class="w-4 h-4 shrink-0 {{ $iconColorClasses }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+            @elseif($icon === 'upload')
+                <svg class="w-4 h-4 shrink-0 {{ $iconColorClasses }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
             @endif
         @endif
         <span>{{ $slot }}</span>
@@ -76,6 +79,8 @@
                 <svg class="w-4 h-4 shrink-0 {{ $iconColorClasses }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
             @elseif($icon === 'check')
                 <svg class="w-4 h-4 shrink-0 {{ $iconColorClasses }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+            @elseif($icon === 'upload')
+                <svg class="w-4 h-4 shrink-0 {{ $iconColorClasses }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
             @endif
         @endif
         <span>{{ $slot }}</span>

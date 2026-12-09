@@ -82,7 +82,7 @@
         ['label' => 'Aksi', 'class' => 'p-3.5 text-center']
     ]" loadingTarget="search, projectFilter, datePeriod, startDate, endDate, page">
         @forelse($refunds as $index => $refund)
-            <tr class="hover:bg-slate-50/80 transition">
+            <tr wire:key="unit-refund-{{ $refund->id }}" class="hover:bg-slate-50/80 transition">
                 <td data-label="No" class="p-3.5 font-mono text-slate-500 font-semibold text-xs">
                     {{ $refunds->firstItem() + $index }}
                 </td>
@@ -95,6 +95,21 @@
                             @if($refund->estimated_refund_date && filled($refund->estimated_refund_note))
                                 <span class="font-normal text-amber-700">({{ $refund->estimated_refund_note }})</span>
                             @endif
+                        </span>
+                    @endif
+                    @if($refund->has_signed_letter)
+                        <button
+                            type="button"
+                            wire:click="openSignedLetterPreview('{{ $refund->uuid }}')"
+                            class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md mt-1 transition"
+                            title="Klik untuk lihat Surat Refund bertanda tangan Pihak Kedua ({{ $refund->signed_letter_original_name ?: 'Berkas terunggah' }})"
+                        >
+                            <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                            <span>Surat TTD Pihak Kedua</span>
+                        </button>
+                    @else
+                        <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md mt-1">
+                            Belum Upload TTD
                         </span>
                     @endif
                 </td>
@@ -141,11 +156,47 @@
                             <span>Surat PDF</span>
                         </x-button>
 
+                        @if($refund->has_signed_letter)
+                            <button
+                                type="button"
+                                wire:click="openSignedLetterPreview('{{ $refund->uuid }}')"
+                                class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition inline-flex items-center gap-1"
+                                title="Lihat Surat Refund yang telah ditandatangani Pihak Kedua"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                <span>Lihat TTD</span>
+                            </button>
+                        @else
+                            <button
+                                type="button"
+                                wire:click="openSignedUploadModal({{ $refund->id }})"
+                                class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition inline-flex items-center gap-1"
+                                title="Upload Surat Refund yang telah ditandatangani Pihak Kedua"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                                <span>Upload TTD</span>
+                            </button>
+                        @endif
+
                         <x-action-dropdown title="Menu Opsi Refund Unit" size="xs">
                             <div class="py-1">
                                 <x-dropdown-item icon="edit" wire:click="editRefund({{ $refund->id }})">
                                     Edit Surat Refund
                                 </x-dropdown-item>
+                                <x-dropdown-item icon="upload" wire:click="openSignedUploadModal({{ $refund->id }})">
+                                    {{ $refund->has_signed_letter ? 'Ganti Surat TTD Pihak Kedua' : 'Upload Surat TTD Pihak Kedua' }}
+                                </x-dropdown-item>
+                                @if($refund->has_signed_letter)
+                                    <x-dropdown-item icon="delete" variant="danger" @click="confirmModalAction({
+                                        title: 'Hapus Berkas Surat TTD',
+                                        message: 'Yakin ingin menghapus berkas surat refund bertanda tangan Pihak Kedua untuk {{ $refund->refund_number }}?',
+                                        confirmText: 'Hapus Berkas',
+                                        btnClass: 'px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5',
+                                        onConfirm: () => $wire.removeSignedLetter({{ $refund->id }})
+                                    })">
+                                        Hapus Surat TTD
+                                    </x-dropdown-item>
+                                @endif
                             </div>
                             @if(auth()->user()->isSuperAdmin())
                                 <div class="py-1">
@@ -177,6 +228,9 @@
 
     <!-- Modal Form Split-Screen Refund Unit & Live Preview Surat -->
     @include('livewire.unit-refunds.partials.modal-form')
+
+    <!-- Modal Upload Surat Refund Bertanda Tangan Pihak Kedua -->
+    @include('livewire.unit-refunds.partials.modal-upload-signed')
 
     <!-- Modal Pratinjau PDF di dalam aplikasi -->
     <x-media-viewer-modal

@@ -43,8 +43,9 @@ class Index extends Component
     public ?int $editingId = null;
 
     public string $receipt_number = '';
-    public string $category = 'unit';
-    public string $type = 'masuk';
+    public string $category = '';
+    public string $type = 'keluar';
+    public string $party_role = 'pihak_kesatu';
     public string $receipt_date = '';
     public string $receipt_city = 'Pekanbaru';
 
@@ -140,18 +141,6 @@ class Index extends Component
 
     public function updatedCategory(string $value): void
     {
-        if (!$this->editingId) {
-            if ($value === 'unit') {
-                $this->type = 'masuk';
-            } elseif (in_array($value, ['gaji', 'operasional'], true)) {
-                $this->type = 'keluar';
-            }
-        }
-
-        if ($value !== 'unit') {
-            $this->unit_id = '';
-            $this->selected_unit_code = '';
-        }
         $this->quick_payee_ref = '';
     }
 
@@ -269,8 +258,9 @@ class Index extends Component
         $this->resetValidation();
 
         $this->editingId = null;
-        $this->category = 'unit';
-        $this->type = 'masuk';
+        $this->category = '';
+        $this->type = 'keluar';
+        $this->party_role = 'pihak_kesatu';
         $this->receipt_date = date('Y-m-d');
         $this->receipt_city = 'Pekanbaru';
         $this->receipt_number = LetterNumberService::generate(LetterNumberService::CODE_KWITANSI, $this->receipt_date);
@@ -308,8 +298,9 @@ class Index extends Component
 
         $this->editingId = $receipt->id;
         $this->receipt_number = (string) $receipt->receipt_number;
-        $this->category = (string) $receipt->category;
+        $this->category = (string) $receipt->category_label;
         $this->type = (string) $receipt->type;
+        $this->party_role = 'pihak_kesatu';
         $this->receipt_date = $receipt->receipt_date ? $receipt->receipt_date->format('Y-m-d') : date('Y-m-d');
         $this->receipt_city = (string) ($receipt->receipt_city ?: 'Pekanbaru');
         $this->party_name = (string) $receipt->party_name;
@@ -348,7 +339,7 @@ class Index extends Component
         $user = $this->ensureAuthorized();
 
         $this->validate([
-            'category' => 'required|in:' . implode(',', array_keys(GeneralReceipt::CATEGORIES)),
+            'category' => 'required|string|max:120',
             'type' => 'required|in:masuk,keluar',
             'receipt_date' => 'required|date',
             'receipt_city' => 'required|string|max:80',
@@ -365,6 +356,8 @@ class Index extends Component
             'record_cashflow' => 'boolean',
             'show_signature' => 'boolean',
         ], [
+            'category.required' => 'Kategori kwitansi wajib diisi.',
+            'category.max' => 'Kategori kwitansi maksimal 120 karakter.',
             'receipt_date.required' => 'Tanggal kwitansi wajib diisi.',
             'receipt_city.required' => 'Kota penerbitan wajib diisi.',
             'party_name.required' => 'Nama pembayar / penerima wajib diisi.',
@@ -386,7 +379,7 @@ class Index extends Component
         $isUpdate = (bool) $this->editingId;
 
         $resolvedProjectId = filled($this->project_id) ? (int) $this->project_id : null;
-        $resolvedUnitId = ($this->category === 'unit' && filled($this->unit_id)) ? (int) $this->unit_id : null;
+        $resolvedUnitId = filled($this->unit_id) ? (int) $this->unit_id : null;
         if ($resolvedUnitId) {
             $linkedUnit = Unit::find($resolvedUnitId);
             if ($linkedUnit) {
@@ -397,8 +390,9 @@ class Index extends Component
         $persist = function () use ($user, $numericAmount, $effectiveRecordCashflow, $isUpdate, $resolvedProjectId, $resolvedUnitId) {
             return DB::transaction(function () use ($user, $numericAmount, $effectiveRecordCashflow, $isUpdate, $resolvedProjectId, $resolvedUnitId) {
                 $payload = [
-                    'category' => $this->category,
+                    'category' => trim($this->category),
                     'type' => $this->type,
+                    'party_role' => 'pihak_kesatu',
                     'receipt_date' => $this->receipt_date,
                     'receipt_city' => trim($this->receipt_city),
                     'party_name' => trim($this->party_name),
@@ -560,6 +554,7 @@ class Index extends Component
             $s = '%' . trim($this->search) . '%';
             $query->where(function ($q) use ($s) {
                 $q->where('receipt_number', 'like', $s)
+                    ->orWhere('category', 'like', $s)
                     ->orWhere('party_name', 'like', $s)
                     ->orWhere('party_phone', 'like', $s)
                     ->orWhere('payment_for', 'like', $s)
@@ -598,17 +593,31 @@ class Index extends Component
         $receipts = $query->latest('receipt_date')->latest('id')->paginate(12);
         $projects = Project::orderBy('name')->get(['id', 'name']);
 
-        $availableUnits = ($this->showModal && $this->category === 'unit' && filled($this->project_id))
+        $availableUnits = ($this->showModal && filled($this->project_id))
             ? Unit::where('project_id', (int) $this->project_id)->orderBy('code')->get(['id', 'project_id', 'code', 'status'])
             : collect();
 
-        $employeeSalaries = ($this->showModal && $this->category === 'gaji')
+        $employeeSalaries = $this->showModal
             ? EmployeeSalary::orderBy('employee_name')->get(['id', 'employee_name', 'position', 'net_salary'])
             : collect();
 
-        $workers = ($this->showModal && $this->category === 'gaji')
+        $workers = $this->showModal
             ? Worker::where('status', 'active')->orderBy('name')->get(['id', 'name', 'type'])
             : collect();
+
+        $filterCategories = GeneralReceipt::CATEGORIES;
+        $storedCategories = GeneralReceipt::query()
+            ->select('category')
+            ->distinct()
+            ->orderBy('category')
+            ->pluck('category');
+
+        foreach ($storedCategories as $storedCat) {
+            $storedCat = trim((string) $storedCat);
+            if ($storedCat !== '' && !array_key_exists($storedCat, $filterCategories)) {
+                $filterCategories[$storedCat] = $storedCat;
+            }
+        }
 
         return view('livewire.general-receipts.index', [
             'receipts' => $receipts,
@@ -616,7 +625,8 @@ class Index extends Component
             'availableUnits' => $availableUnits,
             'employeeSalaries' => $employeeSalaries,
             'workers' => $workers,
-            'categories' => GeneralReceipt::CATEGORIES,
+            'categories' => $filterCategories,
+            'presetCategories' => array_values(GeneralReceipt::CATEGORIES),
             'types' => GeneralReceipt::TYPES,
             'paymentMethods' => GeneralReceipt::PAYMENT_METHODS,
             'totalCount' => (int) ($kpi->total_count ?? 0),

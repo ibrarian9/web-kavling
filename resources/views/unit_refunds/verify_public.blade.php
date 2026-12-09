@@ -110,9 +110,16 @@
 
             <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1.5">
                 <span class="text-slate-400">Status Otorisasi</span>
-                <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 w-fit">
-                    SAH &amp; TERDAFTAR DI SERVER RESMI
-                </span>
+                <div class="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 w-fit">
+                        SAH &amp; TERDAFTAR DI SERVER RESMI
+                    </span>
+                    @if($refund->has_signed_letter)
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40 w-fit">
+                            SURAT TTD PIHAK KEDUA TERARSIP
+                        </span>
+                    @endif
+                </div>
             </div>
         </section>
 

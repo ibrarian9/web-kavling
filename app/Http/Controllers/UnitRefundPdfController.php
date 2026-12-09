@@ -7,6 +7,7 @@ use App\Services\ActivityLogger;
 use App\Support\QrCodeHelper;
 use App\Support\TerbilangHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Storage;
 
 class UnitRefundPdfController extends Controller
 {
@@ -48,6 +49,38 @@ class UnitRefundPdfController extends Controller
         );
 
         return $pdf->stream($fileName);
+    }
+
+    /**
+     * Stream berkas Surat Refund yang telah ditandatangani Pihak Kedua secara privat (hanya Founder/Admin/Supervisor).
+     */
+    public function streamSignedLetter(string $uuid)
+    {
+        $user = auth()->user();
+        if (!$user || !$user->isAdminOrFounder()) {
+            abort(403, 'Akses ditolak. Arsip Surat Refund bertanda tangan hanya dapat diakses oleh Founder, Admin, dan Supervisor.');
+        }
+
+        $refund = UnitRefund::where('uuid', $uuid)->firstOrFail();
+
+        if (!filled($refund->signed_letter_path) || !Storage::disk('local')->exists($refund->signed_letter_path)) {
+            abort(404, 'Berkas surat refund yang telah ditandatangani belum diunggah atau tidak ditemukan.');
+        }
+
+        $fullPath = Storage::disk('local')->path($refund->signed_letter_path);
+        $mimeType = Storage::disk('local')->mimeType($refund->signed_letter_path) ?: 'application/octet-stream';
+        $ext = strtolower(pathinfo($refund->signed_letter_path, PATHINFO_EXTENSION) ?: 'pdf');
+
+        $cleanNo = preg_replace('/[^A-Za-z0-9_-]/', '-', $refund->refund_number ?: $refund->uuid);
+        $cleanNo = trim(preg_replace('/-+/', '-', (string) $cleanNo), '-');
+        $downloadName = 'Surat-Refund-TTD-' . ($cleanNo ?: $refund->id) . '.' . $ext;
+
+        return response()->file($fullPath, [
+            'Content-Type' => $mimeType,
+            'Content-Disposition' => 'inline; filename="' . $downloadName . '"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store, max-age=0',
+        ]);
     }
 
     /**

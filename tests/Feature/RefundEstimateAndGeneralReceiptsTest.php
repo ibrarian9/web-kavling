@@ -12,6 +12,8 @@ use App\Models\Unit;
 use App\Models\UnitRefund;
 use App\Models\User;
 use App\Services\OrphanCashflowAuditor;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 
@@ -306,14 +308,15 @@ test('GeneralReceipts cashflow deletion & receipt deletion remain orphan-free an
         ->and(OrphanCashflowAuditor::audit())->toBeEmpty();
 });
 
-test('GeneralReceipts always shows issuer QR and makes recipient signature optional via show_signature toggle', function () {
-    // 1. Default create uses show_signature = false (QR penerbit wajib ada, tanda tangan penerima tidak ditampilkan)
+test('GeneralReceipts fixes issuer QR as Pihak Kesatu (Pihak yang Membayar) and makes Pihak Kedua signature optional', function () {
+    // 1. Default create uses type = keluar, fixed party_role = pihak_kesatu, show_signature = false (single party)
     Livewire::actingAs($this->founder)
         ->test(GeneralReceiptsIndex::class)
         ->call('openCreateModal')
+        ->assertSet('type', 'keluar')
+        ->assertSet('party_role', 'pihak_kesatu')
         ->assertSet('show_signature', false)
         ->set('category', 'lainnya')
-        ->set('type', 'masuk')
         ->set('party_name', 'Budi Tanpa TTD')
         ->set('payment_for', 'Pembayaran Administrasi Umum')
         ->set('amount', '1.000.000')
@@ -321,7 +324,9 @@ test('GeneralReceipts always shows issuer QR and makes recipient signature optio
         ->assertHasNoErrors();
 
     $rcp = GeneralReceipt::where('party_name', 'Budi Tanpa TTD')->firstOrFail();
-    expect($rcp->show_signature)->toBeFalse();
+    expect($rcp->type)->toBe('keluar')
+        ->and($rcp->party_role)->toBe('pihak_kesatu')
+        ->and($rcp->show_signature)->toBeFalse();
 
     $htmlNoRecipientSig = view('general_receipts.pdf', [
         'receipt' => $rcp,
@@ -332,32 +337,45 @@ test('GeneralReceipts always shows issuer QR and makes recipient signature optio
     ])->render();
 
     expect($htmlNoRecipientSig)
+        ->toContain('Pihak yang Membayar,')
+        ->not->toContain('(Pihak Kesatu)')
+        ->not->toContain('(Pihak Kedua)')
+        ->not->toContain('(Perusahaan)')
         ->toContain('class="sig-qr-table"')
         ->toContain('Terverifikasi Secara Digital')
         ->toContain(strtoupper($rcp->signer_name))
         ->not->toContain('class="sig-right"')
         ->not->toContain('class="sig-space-right"');
 
-    // 2. Edit and enable show_signature = true (QR penerbit tetap ada + kolom TTD penerima tampil)
+    // 2. Edit and enable show_signature = true (adds optional recipient signature column without parenthesized party labels)
     Livewire::actingAs($this->founder)
         ->test(GeneralReceiptsIndex::class)
         ->call('editReceipt', $rcp->id)
+        ->assertSet('type', 'keluar')
+        ->assertSet('party_role', 'pihak_kesatu')
         ->assertSet('show_signature', false)
         ->set('show_signature', true)
         ->call('save')
         ->assertHasNoErrors();
 
-    expect($rcp->fresh()->show_signature)->toBeTrue();
+    $freshRcp = $rcp->fresh();
+    expect($freshRcp->party_role)->toBe('pihak_kesatu')
+        ->and($freshRcp->show_signature)->toBeTrue();
 
     $htmlWithRecipientSig = view('general_receipts.pdf', [
-        'receipt' => $rcp->fresh(),
+        'receipt' => $freshRcp,
         'terbilang' => 'Satu Juta Rupiah',
         'logoDataUri' => 'data:image/svg+xml;base64,',
-        'verifyUrl' => route('verify.general-receipt', $rcp->uuid),
+        'verifyUrl' => route('verify.general-receipt', $freshRcp->uuid),
         'qrCodeUrl' => 'data:image/svg+xml;base64,',
     ])->render();
 
     expect($htmlWithRecipientSig)
+        ->toContain('Pihak yang Membayar,')
+        ->toContain('Pihak Penerima,')
+        ->not->toContain('(Pihak Kesatu)')
+        ->not->toContain('(Pihak Kedua)')
+        ->not->toContain('(Perusahaan)')
         ->toContain('class="sig-qr-table"')
         ->toContain('Terverifikasi Secara Digital')
         ->toContain('class="sig-right"')
@@ -365,7 +383,181 @@ test('GeneralReceipts always shows issuer QR and makes recipient signature optio
         ->toContain('BUDI TANPA TTD');
 
     $this->actingAs($this->founder)
-        ->get(route('general-receipts.pdf', $rcp->uuid))
+        ->get(route('general-receipts.pdf', $freshRcp->uuid))
         ->assertOk();
+
+    auth()->logout();
+    $this->get(route('verify.general-receipt', $freshRcp->uuid))
+        ->assertOk()
+        ->assertSee($freshRcp->receipt_number);
+});
+
+test('UnitRefunds supports uploading, replacing, securely viewing, and deleting signed letter by Pihak Kedua', function () {
+    Storage::fake('local');
+
+    $refund = UnitRefund::create([
+        'project_id' => $this->project->id,
+        'unit_id' => $this->unit->id,
+        'previous_unit_status' => 'booking',
+        'buyer_name' => 'Hendra Konsumen',
+        'total_paid_amount' => 15000000,
+        'deduction_amount' => 1000000,
+        'refund_amount' => 14000000,
+        'refund_date' => '2026-12-09',
+        'letter_city' => 'Pekanbaru',
+        'refund_method' => 'Transfer Bank',
+        'reason' => 'Pembatalan pribadi',
+        'record_cashflow' => false,
+        'signer_name' => $this->founder->name,
+        'signer_position' => 'Direktur Utama',
+        'created_by' => $this->founder->id,
+    ]);
+
+    // 1. Before upload, stream route returns 404 for authorized user and 403 for unauthorized user
+    $this->actingAs($this->founder)
+        ->get(route('unit-refunds.signed-letter', $refund->uuid))
+        ->assertNotFound();
+
+    foreach ([$this->finance, $this->marketing, $this->pengawas] as $denied) {
+        $this->actingAs($denied)
+            ->get(route('unit-refunds.signed-letter', $refund->uuid))
+            ->assertForbidden();
+    }
+
+    // 2. Upload signed PDF via Livewire modal
+    $pdfFile = UploadedFile::fake()->create('surat-refund-ttd.pdf', 150, 'application/pdf');
+
+    Livewire::actingAs($this->admin)
+        ->test(UnitRefundsIndex::class)
+        ->call('openSignedUploadModal', $refund->id)
+        ->assertSet('showSignedUploadModal', true)
+        ->set('signed_letter_file', $pdfFile)
+        ->call('saveSignedLetter')
+        ->assertHasNoErrors()
+        ->assertSet('showSignedUploadModal', false);
+
+    $refund->refresh();
+    $firstPath = $refund->signed_letter_path;
+
+    expect($refund->has_signed_letter)->toBeTrue()
+        ->and($refund->signed_letter_original_name)->toBe('surat-refund-ttd.pdf')
+        ->and($refund->signed_letter_uploaded_by)->toBe($this->admin->id)
+        ->and($refund->signed_letter_viewer_type)->toBe('pdf')
+        ->and(Storage::disk('local')->exists($firstPath))->toBeTrue();
+
+    // Authorized users can stream signed letter; unauthorized still blocked
+    $this->actingAs($this->admin)
+        ->get(route('unit-refunds.signed-letter', $refund->uuid))
+        ->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+    $this->actingAs($this->finance)
+        ->get(route('unit-refunds.signed-letter', $refund->uuid))
+        ->assertForbidden();
+
+    // Public QR verification displays archived status badge without exposing private file
+    auth()->logout();
+    $this->get(route('verify.unit-refund', $refund->uuid))
+        ->assertOk()
+        ->assertSee('SURAT TTD PIHAK KEDUA TERARSIP');
+
+    // 3. Replace signed PDF with scanned JPG image — old PDF must be cleaned up
+    $imgFile = UploadedFile::fake()->image('scan-ttd-pihak-kedua.jpg', 600, 800);
+
+    Livewire::actingAs($this->founder)
+        ->test(UnitRefundsIndex::class)
+        ->call('openSignedUploadModal', $refund->id)
+        ->set('signed_letter_file', $imgFile)
+        ->call('saveSignedLetter')
+        ->assertHasNoErrors();
+
+    $refund->refresh();
+    $secondPath = $refund->signed_letter_path;
+
+    expect($secondPath)->not->toBe($firstPath)
+        ->and($refund->signed_letter_viewer_type)->toBe('image')
+        ->and(Storage::disk('local')->exists($firstPath))->toBeFalse()
+        ->and(Storage::disk('local')->exists($secondPath))->toBeTrue();
+
+    // 4. Remove signed letter cleans up file and resets columns
+    Livewire::actingAs($this->founder)
+        ->test(UnitRefundsIndex::class)
+        ->call('removeSignedLetter', $refund->id);
+
+    $refund->refresh();
+    expect($refund->has_signed_letter)->toBeFalse()
+        ->and(Storage::disk('local')->exists($secondPath))->toBeFalse();
+
+    // 5. Re-upload then delete refund archive cleans up stored file too
+    $thirdFile = UploadedFile::fake()->create('ttd-final.pdf', 120, 'application/pdf');
+    Livewire::actingAs($this->founder)
+        ->test(UnitRefundsIndex::class)
+        ->call('openSignedUploadModal', $refund->id)
+        ->set('signed_letter_file', $thirdFile)
+        ->call('saveSignedLetter');
+
+    $thirdPath = $refund->fresh()->signed_letter_path;
+    expect(Storage::disk('local')->exists($thirdPath))->toBeTrue();
+
+    Livewire::actingAs($this->founder)
+        ->test(UnitRefundsIndex::class)
+        ->call('deleteRefund', $refund->id);
+
+    expect(UnitRefund::find($refund->id))->toBeNull()
+        ->and(Storage::disk('local')->exists($thirdPath))->toBeFalse();
+});
+
+test('GeneralReceipts supports manual custom category input in create, edit, filter, PDF, and public verification', function () {
+    Livewire::actingAs($this->founder)
+        ->test(GeneralReceiptsIndex::class)
+        ->call('openCreateModal')
+        ->assertSet('category', '')
+        ->set('category', 'Pembayaran Refund Unit & Biaya Notaris')
+        ->set('project_id', (string) $this->project->id)
+        ->set('unit_id', (string) $this->unit->id)
+        ->set('party_name', 'Notaris Hendra SH')
+        ->set('payment_for', 'Biaya pengurusan akta & refund unit A-01')
+        ->set('amount', '3.250.000')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $rcp = GeneralReceipt::where('party_name', 'Notaris Hendra SH')->firstOrFail();
+    expect($rcp->category)->toBe('Pembayaran Refund Unit & Biaya Notaris')
+        ->and($rcp->category_label)->toBe('Pembayaran Refund Unit & Biaya Notaris')
+        ->and($rcp->unit_id)->toBe($this->unit->id);
+
+    $html = view('general_receipts.pdf', [
+        'receipt' => $rcp,
+        'terbilang' => 'Tiga Juta Dua Ratus Lima Puluh Ribu Rupiah',
+        'logoDataUri' => 'data:image/svg+xml;base64,',
+        'verifyUrl' => route('verify.general-receipt', $rcp->uuid),
+        'qrCodeUrl' => 'data:image/svg+xml;base64,',
+    ])->render();
+
+    expect($html)->toContain('Pembayaran Refund Unit &amp; Biaya Notaris');
+
+    // Edit manual category
+    Livewire::actingAs($this->founder)
+        ->test(GeneralReceiptsIndex::class)
+        ->call('editReceipt', $rcp->id)
+        ->assertSet('category', 'Pembayaran Refund Unit & Biaya Notaris')
+        ->set('category', 'Pembayaran Komisi Agen Properti')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $rcp->refresh();
+    expect($rcp->category)->toBe('Pembayaran Komisi Agen Properti')
+        ->and($rcp->cashflowCategory())->toBe('upah_pekerja');
+
+    // Filter and search work with manual categories
+    Livewire::actingAs($this->founder)
+        ->test(GeneralReceiptsIndex::class)
+        ->set('categoryFilter', 'Pembayaran Komisi Agen Properti')
+        ->assertSee('Notaris Hendra SH');
+
+    auth()->logout();
+    $this->get(route('verify.general-receipt', $rcp->uuid))
+        ->assertOk()
+        ->assertSee('Pembayaran Komisi Agen Properti');
 });
 

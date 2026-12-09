@@ -103,6 +103,7 @@ Route::middleware(['auth', \App\Http\Middleware\EnsureUserIsActive::class])->gro
     Route::get('/offer-letters/{uuid}/pdf', [\App\Http\Controllers\OfferLetterPdfController::class, 'streamPdf'])->name('offer-letters.pdf');
     Route::get('/unit-refunds', \App\Livewire\UnitRefunds\Index::class)->name('unit-refunds.index');
     Route::get('/unit-refunds/{uuid}/pdf', [\App\Http\Controllers\UnitRefundPdfController::class, 'streamPdf'])->name('unit-refunds.pdf');
+    Route::get('/unit-refunds/{uuid}/signed-letter', [\App\Http\Controllers\UnitRefundPdfController::class, 'streamSignedLetter'])->name('unit-refunds.signed-letter');
     Route::get('/general-receipts', \App\Livewire\GeneralReceipts\Index::class)->name('general-receipts.index');
     Route::get('/general-receipts/{uuid}/pdf', [\App\Http\Controllers\GeneralReceiptPdfController::class, 'streamPdf'])->name('general-receipts.pdf');
 

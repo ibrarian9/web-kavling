@@ -15,7 +15,10 @@ use App\Services\ActivityLogger;
 use App\Services\LetterNumberService;
 use App\Traits\WithDatePeriodFilter;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 class Index extends Component
@@ -23,6 +26,7 @@ class Index extends Component
     use WithPagination;
     use WithDatePeriodFilter;
     use WithMediaViewer;
+    use WithFileUploads;
 
     public string $search = '';
     public string $projectFilter = '';
@@ -38,6 +42,15 @@ class Index extends Component
     // Modal Form State
     public bool $showModal = false;
     public ?int $editingId = null;
+
+    // Modal Upload Surat Bertanda Tangan Pihak Kedua
+    public bool $showSignedUploadModal = false;
+    public ?int $signedUploadRefundId = null;
+    public string $signedUploadRefundNumber = '';
+    public string $signedUploadBuyerName = '';
+    public ?string $signedUploadExistingName = null;
+    public ?string $signedUploadExistingAt = null;
+    public $signed_letter_file = null;
 
     public string $unit_id = '';
     public string $refund_number = '';
@@ -349,6 +362,148 @@ class Index extends Component
         $this->openViewerModal('pdf', $url, 'Surat Refund Unit - ' . $refund->refund_number);
     }
 
+    public function openSignedUploadModal(int $id): void
+    {
+        $this->ensureAuthorized();
+        $refund = UnitRefund::findOrFail($id);
+        $this->resetValidation();
+
+        $this->signedUploadRefundId = $refund->id;
+        $this->signedUploadRefundNumber = (string) $refund->refund_number;
+        $this->signedUploadBuyerName = (string) $refund->buyer_name;
+        $this->signedUploadExistingName = $refund->signed_letter_original_name;
+        $this->signedUploadExistingAt = $refund->signed_letter_uploaded_at
+            ? $refund->signed_letter_uploaded_at->timezone('Asia/Jakarta')->format('d/m/Y H:i')
+            : null;
+        $this->signed_letter_file = null;
+        $this->showSignedUploadModal = true;
+    }
+
+    public function closeSignedUploadModal(): void
+    {
+        $this->showSignedUploadModal = false;
+        $this->signedUploadRefundId = null;
+        $this->signedUploadRefundNumber = '';
+        $this->signedUploadBuyerName = '';
+        $this->signedUploadExistingName = null;
+        $this->signedUploadExistingAt = null;
+        $this->signed_letter_file = null;
+        $this->resetValidation(['signed_letter_file']);
+    }
+
+    public function saveSignedLetter(): void
+    {
+        $user = $this->ensureAuthorized();
+
+        if (!$this->signedUploadRefundId) {
+            return;
+        }
+
+        $this->validate([
+            'signed_letter_file' => 'required|file|mimes:pdf,jpg,jpeg,png,webp|max:10240',
+        ], [
+            'signed_letter_file.required' => 'Silakan pilih berkas surat refund yang telah ditandatangani Pihak Kedua.',
+            'signed_letter_file.mimes' => 'Format berkas harus berupa PDF, JPG, JPEG, PNG, atau WEBP.',
+            'signed_letter_file.max' => 'Ukuran berkas maksimal 10 MB.',
+        ]);
+
+        $refund = UnitRefund::findOrFail($this->signedUploadRefundId);
+        $oldPath = $refund->signed_letter_path;
+
+        $ext = strtolower($this->signed_letter_file->getClientOriginalExtension() ?: 'pdf');
+        $fileName = (string) Str::uuid() . '.' . $ext;
+        $storedPath = $this->signed_letter_file->storeAs('unit-refunds/signed-letters', $fileName, 'local');
+        $originalName = Str::limit((string) $this->signed_letter_file->getClientOriginalName(), 240, '');
+
+        $refund->update([
+            'signed_letter_path' => $storedPath,
+            'signed_letter_original_name' => $originalName,
+            'signed_letter_uploaded_at' => now(),
+            'signed_letter_uploaded_by' => $user->id,
+        ]);
+
+        if (filled($oldPath) && $oldPath !== $storedPath && Storage::disk('local')->exists($oldPath)) {
+            Storage::disk('local')->delete($oldPath);
+        }
+
+        ActivityLogger::log(
+            'UNIT_REFUND_SIGNED_LETTER_UPLOADED',
+            "Pengguna {$user->name} mengunggah berkas Surat Refund bertanda tangan Pihak Kedua ({$refund->refund_number}) atas nama {$refund->buyer_name} [{$originalName}]."
+        );
+
+        $this->closeSignedUploadModal();
+
+        $this->dispatch('notify', [
+            'type' => 'success',
+            'title' => 'Berkas Terunggah!',
+            'message' => "Surat Refund bertanda tangan Pihak Kedua untuk {$refund->refund_number} berhasil disimpan.",
+        ]);
+    }
+
+    public function removeSignedLetter(int $id): void
+    {
+        $user = $this->ensureAuthorized();
+        $refund = UnitRefund::findOrFail($id);
+
+        if (!filled($refund->signed_letter_path)) {
+            return;
+        }
+
+        $oldPath = $refund->signed_letter_path;
+        $number = $refund->refund_number;
+
+        $refund->update([
+            'signed_letter_path' => null,
+            'signed_letter_original_name' => null,
+            'signed_letter_uploaded_at' => null,
+            'signed_letter_uploaded_by' => null,
+        ]);
+
+        if (Storage::disk('local')->exists($oldPath)) {
+            Storage::disk('local')->delete($oldPath);
+        }
+
+        if ($this->signedUploadRefundId === $refund->id) {
+            $this->signedUploadExistingName = null;
+            $this->signedUploadExistingAt = null;
+        }
+
+        ActivityLogger::log(
+            'UNIT_REFUND_SIGNED_LETTER_DELETED',
+            "Pengguna {$user->name} menghapus berkas Surat Refund bertanda tangan Pihak Kedua ({$number})."
+        );
+
+        $this->dispatch('notify', [
+            'type' => 'success',
+            'title' => 'Berkas Dihapus',
+            'message' => "Berkas surat bertanda tangan untuk {$number} telah dihapus.",
+        ]);
+    }
+
+    public function openSignedLetterPreview(string $uuid): void
+    {
+        $this->ensureAuthorized();
+        $refund = UnitRefund::where('uuid', $uuid)->firstOrFail();
+
+        if (!$refund->has_signed_letter) {
+            $this->dispatch('notify', [
+                'type' => 'error',
+                'title' => 'Belum Ada Berkas',
+                'message' => 'Surat refund yang telah ditandatangani Pihak Kedua belum diunggah untuk transaksi ini.',
+            ]);
+
+            return;
+        }
+
+        $url = route('unit-refunds.signed-letter', $refund->uuid) . '?v=' . now()->timestamp;
+
+        $this->openViewerModal(
+            $refund->signed_letter_viewer_type,
+            $url,
+            'Surat Refund TTD Pihak Kedua - ' . $refund->refund_number
+        );
+    }
+
     public function save(): void
     {
         $user = $this->ensureAuthorized();
@@ -600,6 +755,7 @@ class Index extends Component
         $refund = UnitRefund::with('unit')->findOrFail($id);
         $number = $refund->refund_number;
         $buyer = $refund->buyer_name;
+        $signedPath = $refund->signed_letter_path;
 
         DB::transaction(function () use ($refund) {
             CashflowTransaction::where('reference_type', UnitRefund::class)
@@ -608,6 +764,10 @@ class Index extends Component
 
             $refund->delete();
         });
+
+        if (filled($signedPath) && Storage::disk('local')->exists($signedPath)) {
+            Storage::disk('local')->delete($signedPath);
+        }
 
         ActivityLogger::log(
             'UNIT_REFUND_DELETED',
@@ -662,7 +822,7 @@ class Index extends Component
     {
         $this->ensureAuthorized();
 
-        $query = UnitRefund::with(['project', 'unit', 'officialDocument', 'creator']);
+        $query = UnitRefund::with(['project', 'unit', 'officialDocument', 'creator', 'signedLetterUploader:id,name']);
 
         $this->applyDatePeriodFilter($query, 'refund_date');
 

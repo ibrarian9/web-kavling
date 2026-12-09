@@ -50,6 +50,10 @@ class UnitRefund extends Model
         'record_cashflow',
         'signer_name',
         'signer_position',
+        'signed_letter_path',
+        'signed_letter_original_name',
+        'signed_letter_uploaded_at',
+        'signed_letter_uploaded_by',
         'created_by',
     ];
 
@@ -60,6 +64,7 @@ class UnitRefund extends Model
         'deduction_amount' => 'decimal:2',
         'refund_amount' => 'decimal:2',
         'record_cashflow' => 'boolean',
+        'signed_letter_uploaded_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -111,6 +116,23 @@ class UnitRefund extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function signedLetterUploader(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'signed_letter_uploaded_by');
+    }
+
+    public function getHasSignedLetterAttribute(): bool
+    {
+        return filled($this->signed_letter_path);
+    }
+
+    public function getSignedLetterViewerTypeAttribute(): string
+    {
+        $ext = strtolower(pathinfo((string) ($this->signed_letter_path ?: $this->signed_letter_original_name), PATHINFO_EXTENSION));
+
+        return $ext === 'pdf' ? 'pdf' : 'image';
     }
 
     public function getPreviousStatusLabelAttribute(): string
